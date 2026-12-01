@@ -170,7 +170,8 @@ def test_paddle_amplitude_matches_controller(ladertanken, period_s, height_m, am
 
 
 def test_0171_m_at_13_s_fits_the_drive(ladertanken):
-    """0.171 m at 1.3 s (item38 run 2): +-217 deg and 175 rpm with the 2026-12-01 table.
+    """
+    0.171 m at 1.3 s (item38 run 2): +-217 deg and 175 rpm with the 2026-12-01 table.
 
     It needed +-224 deg and 181 rpm with the 2026-11-13 table (WP1 read 6 % low then), and
     +-248 deg and 200 rpm with the old geometry and gain table (wavemakers.yaml, 2026-10-20).

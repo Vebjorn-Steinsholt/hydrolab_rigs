@@ -292,7 +292,7 @@ def walk(x_file, y_all, dt, rows, start_s) -> list[tuple[int, float, float, floa
 
 
 def fit_timeline(rows) -> Timeline:
-    """lag = a_k + eps * (t - start_k): one intercept per run, one slope (decision 4)."""
+    """Fit lag = a_k + eps * (t - start_k): one intercept per run, one slope (decision 4)."""
     runs = sorted({k for k, _, _, _ in rows})
     count = {k: sum(1 for kk, _, _, _ in rows if kk == k) for k in runs}
     long_s = sum(n_s for k, _, _, n_s in rows if count[k] >= 2)

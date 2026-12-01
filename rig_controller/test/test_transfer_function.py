@@ -166,7 +166,7 @@ def session(tmp_path_factory):
 
 
 def drifted(session, name, **kw):
-    """A record of the session's file with late goals and/or a drifting clock."""
+    """Write a record of the session's file with late goals and/or a drifting clock."""
     return write_record(session['dir'] / f'record_{name}.csv', session['x_file'], session['dt'],
                         session['wm'], table=session['table'], **kw)
 
@@ -225,7 +225,7 @@ def expected_shift(session, k, clock_ppm, late_s):
 
 
 def drive_delay(period_s):
-    """The stroke's lag on the command at this period: the delay and the lag's phase."""
+    """Return the stroke's lag on the command at this period: the delay and the lag's phase."""
     w = 2 * np.pi / period_s
     return DRIVE_DELAY_S + np.arctan(w * DRIVE_LAG_S) / w
 

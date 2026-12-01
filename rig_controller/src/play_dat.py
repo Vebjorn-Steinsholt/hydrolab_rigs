@@ -41,9 +41,11 @@ name, each of them overrides the yaml's value.
 import argparse
 import csv
 from dataclasses import dataclass, field
+from datetime import datetime
 import os
 import sys
 import time
+import shlex
 
 import numpy as np
 
@@ -59,6 +61,7 @@ CHANNELS = {'position': 0, 'trigger': 1}  # same as motion_file.py in wave_analy
 REQUIRED_COLUMNS = ('run', 'start_s', 'end_s')
 RUN_TABLE_TOLERANCE_S = 0.05  # table boundary vs detected boundary
 SERVER_TIMEOUT_S = 5.0
+UPRIGHT_TIMEOUT_S = 60.0
 # Fraction of a run measured for period and size (skips the ramps).
 MEASURE_FROM, MEASURE_TO = 0.15, 0.85
 
@@ -285,6 +288,54 @@ def print_table(runs: list[Run], sample_interval_s: float, issues: dict[int, lis
     print('times in s, max|x| in m relative to upright, speed in m/s')
 
 
+
+GOAL_STATUS = {4: 'SUCCEEDED', 5: 'CANCELLED', 6: 'ABORTED'}
+
+def wall_iso(t: float) -> str:
+    return datetime.fromtimestamp(t).astimezone().isoformat(timespec='milliseconds')
+
+
+class PlayRecord:
+    """<stem>_played_<YYYYmmdd-HHMMSS>.txt next to the .dat; flushed after every line."""
+
+    def __init__(self, dat_path: str, argv: list[str], limits, lim: dict):
+        stem = os.path.splitext(dat_path)[0]
+        stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+        for n in range(1, 100): 
+            self.path = f'{stem}_played_{stamp}{"" if n == 1 else f"-{n}"}.txt'
+            try: 
+                self.file = open(self.path, 'x')
+                break
+            except FileExistsError:
+                continue
+        self.commit = rig_limits.source_commit()
+        if self.commit.endswith('-dirty'):
+            self.line(f'WARNING      local changes on this computer: {self.commit}')
+        self.line(f'played       {datetime.now().astimezone().isoformat(timespec="seconds")}')
+        self.line(f'command      play_dat {shlex.join(argv[1:])}')
+        self.line(f'folder       {os.getcwd()}')
+        self.line(f'commit       {self.commit}')
+        self.line(f'namespace    {limits.namespace if limits else "-"}')
+        self.line(f'limits       upright {lim["upright_m"]} m, {lim["min_m"]}..{lim["max_m"]} m, '
+                  f'{lim["max_velocity_mps"]} m/s')
+
+    def line(self, text: str):
+        self.file.write(text + '\n')
+        self.file.flush()
+
+
+    def file_t0(self, wall_s: float):
+        self.line(f'file t0      {wall_iso(wall_s)}  {wall_s:.3f}')
+
+    
+    def goal(self, run, event: str, wall_s: float):
+        self.line(f'run {run.index:<3} {run.kind:<9} {event:<9} {wall_iso(wall_s)}')
+
+
+    def close(self):
+        self.file.close()
+
+
 def goal_time_s(run: Run, previous: Run | None, t0_s: float | None, now_s: float,
                 sample_interval_s: float) -> tuple[float, bool]:
     """
@@ -300,11 +351,30 @@ def goal_time_s(run: Run, previous: Run | None, t0_s: float | None, now_s: float
         return t0_s + run.start_sample * sample_interval_s, True
     return now_s + run.gap_before_s, False
 
+def return_to_upright(node) -> tuple[int, str]:
+    """Call the controller's return_to_upright service once; 0 on success, else 3 (logged)"""
+    import rclpy
+    from rig_interfaces.srv import ReturnToUpright
 
+    client = node.create_client(ReturnToUpright, 'return_to_upright')
+    if not client.wait_for_service(timeout_sec=SERVER_TIMEOUT_S):
+        node.get_logger().error('no return_to_upright service')
+        return 3, 'no return_to_upright service'
+    future = client.call_async(ReturnToUpright.Request(requester='play_dat', tolereance = 0.0))
+    rclpy.spin_until_future_complete(node, future, timeout_sec=UPRIGHT_TIMEOUT_S)
+    response = future.result() 
+    if response is None:
+        node.get_logger().error(f'no reply from return_to_upright in {UPRIGHT_TIMEOUT_S:.0f} s')
+        return 3
+    if response.status != ReturnToUpright.Response.SUCCESS:
+        node.get_logger().error(f'return_to_upright: status {response.status}: {response.message}')
+        return 3
+    node.get_logger().info(f'upright at {response.final_position:.4f} m')
+    return 0
 # ---------------------------------------------------------------- ROS (goals)
 
 def play(runs: list[Run], sample_interval_s: float, rig: str, ros_args: list[str],
-         limits=None) -> int:
+         limits=None, record=None) -> int:
     """Send each run as a move_<rig> goal, in order; return an exit code."""
     import rclpy
     from rclpy.action import ActionClient
@@ -315,12 +385,18 @@ def play(runs: list[Run], sample_interval_s: float, rig: str, ros_args: list[str
     node = rclpy.create_node('play_dat')
     client = ActionClient(node, MoveRig, f'move_{rig}')
     goal_handle = None
+    current = None
     try:
         if not client.wait_for_server(timeout_sec=SERVER_TIMEOUT_S):
             node.get_logger().error(f'no move_{rig} server; is the controller up and active?')
             return 3
         if limits is not None:
             cross_check_limits(node, limits)
+        code, text = return_to_upright(node)
+        if record:
+            record.line(f'upright {text}')
+        if code:
+            return code
         t0_s, previous = None, None
         for run in runs:
             now_s = time.monotonic()
@@ -338,10 +414,16 @@ def play(runs: list[Run], sample_interval_s: float, rig: str, ros_args: list[str
             goal.positions = run.positions_m.tolist()
             goal.sample_interval = sample_interval_s
             sent_s = time.monotonic()
+            sent_wall_s = time.time()
             future = client.send_goal_async(goal)
             if not on_timeline:                             # the timeline starts here
                 t0_s = sent_s - run.start_sample * sample_interval_s
+                if record:
+                    record.file_t0(sent_wall_s-run.start_sample * sample_interval_s)
+            if record:
+                record.goal(run, 'sent', sent_wall_s)
             previous = run
+            current = run
             rclpy.spin_until_future_complete(node, future)
             goal_handle = future.result()  # None if spinning stopped early (shutdown)
             if goal_handle is None or not goal_handle.accepted:

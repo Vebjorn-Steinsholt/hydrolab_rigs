@@ -135,6 +135,9 @@ the experiment, kept: it fails before the fix (every run) and passes after it.
   `std::atomic<bool>` when a message contains `No Soft stop message received`, then calls the
   previous handler (from `rcutils_logging_get_output_handler()`); restore it at the end of the
   test. Include `<rcutils/logging.h>`.
+  **Update 2026-12-01:** build it as the `LogCapture` struct in
+  [remaining_items_sketch.md](remaining_items_sketch.md), section 66 (*Tests*), which keeps
+  every line. 45, 56 and 66 reuse it; here the check is `count("No Soft stop message received") == 0`.
 - `SoftStopServedDuringBlockingActivate`:
   1. Create the node with the parameters of `node_options(ns)` but without
      `with_soft_stop_released()`. That helper sets `soft_stop_timeout_s` to 1e6, which hides the

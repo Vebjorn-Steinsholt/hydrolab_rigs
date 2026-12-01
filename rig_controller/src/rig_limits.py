@@ -10,6 +10,7 @@ linmot_actuator.cpp) with the drive's units from drive_scale.hpp, and max_goal_a
 
 from dataclasses import dataclass
 import os
+import subprocess
 
 import yaml
 
@@ -130,3 +131,19 @@ def compare(expected: RigLimits, actual: RigLimits) -> list[str]:
     if (e is None) != (a is None) or (e is not None and a is not None and abs(e - a) > 1e-3):
         lines.append(f'max_acceleration_mps2: {expected.source} {e}, {actual.source} {a}')
     return lines
+
+def source_commit() -> str:
+    """Return the repository's commit, '-dirty' for local changes; 'unknown' without git."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    try:  # an installed copy: CMakeLists.txt writes where the repo is.
+        with open(os.path.join(here, 'source_dir.txt')) as f:
+            here = f.read().strip()
+    except OSError:
+        pass
+    try:
+        result = subprocess.run(['git', '-C', here, 'describe', '--always', '--dirty',
+                                 '--exclude=*'],
+                                capture_output=True, text=True, timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return 'unknown'
+    return result.stdout.strip()

@@ -625,7 +625,7 @@ public:
           RCLCPP_WARN(
                 get_logger(), "Soft stop released: new motion can start");
         }
-        });
+        }, options);
     soft_stop_silent_logged_ = false;
     RCLCPP_INFO(
       get_logger(), "Waiting for soft_stop; goals are rejected until soft stop is released");
@@ -849,7 +849,14 @@ private:
         RCLCPP_WARN(get_logger(), "Pregenerated trajectory duration is not finite");
         return false;
       }
-      return accept_peak(pregenerated_.peak_velocity(), pregenerated_.peak_acceleration());
+      if (!accept_peak(pregenerated_.peak_velocity(), pregenerated_.peak_acceleration())) {
+        return false;
+      }
+      if (blend_duration > 0.0) {
+        RCLCPP_INFO(get_logger(), "Blending %.1f mm over %.1f s into the goal",
++         distance * 1e3, blend_duration);
+      }
+      return true;
     }
     if (!std::isfinite(goal.height) || !std::isfinite(goal.period) ||
       goal.height <= 0.0 || goal.period <= 0.0)

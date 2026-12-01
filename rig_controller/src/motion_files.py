@@ -40,13 +40,12 @@ from datetime import datetime
 import math
 import os
 import shlex
-import subprocess
 from typing import TypeVar
 
 import numpy as np
 
 import play_dat
-
+import rig_limits
 
 G = 9.81  # m/s^2, the controller's value; jonswap's scale (it cancels in the normalisation)
 
@@ -241,24 +240,28 @@ def write_run_table(path: str, rows: list[dict], columns: list[str]):
     with open(path, 'w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=columns, restval='')
         writer.writeheader()
-        writer.writerows(rows)
-
-
-def source_commit() -> str:
-    """Return the repository's commit, '-dirty' for local changes; 'unknown' without git."""
-    here = os.path.dirname(os.path.realpath(__file__))
-    try:  # an installed copy: CMakeLists.txt writes where the repo is.
-        with open(os.path.join(here, 'source_dir.txt')) as f:
-            here = f.read().strip()
-    except OSError:
-        pass
-    try:
-        result = subprocess.run(['git', '-C', here, 'describe', '--always', '--dirty',
-                                 '--exclude=*'],
-                                capture_output=True, text=True, timeout=5, check=True)
-    except (OSError, subprocess.SubprocessError):
-        return 'unknown'
-    return result.stdout.strip()
+        writer.writerows(rows)[{
+	"resource": "/home/vebjorn-steinsholt/ros_ws/src/hydrolab_rigs/rig_controller/src/motion_files.py",
+	"owner": "Pylance",
+	"code": {
+		"value": "reportUndefinedVariable",
+		"target": {
+			"$mid": 1,
+			"path": "/microsoft/pylance-release/blob/main/docs/diagnostics/reportUndefinedVariable.md",
+			"scheme": "https",
+			"authority": "github.com"
+		}
+	},
+	"severity": 4,
+	"message": "\"source_commit\" is not defined",
+	"source": "Pylance",
+	"startLineNumber": 260,
+	"startColumn": 25,
+	"endLineNumber": 260,
+	"endColumn": 38,
+	"modelVersionId": 8,
+	"origin": "extHost1"
+}]
 
 
 def write_record(path: str, program: str, argv: list[str], config: str, rig_lines: list[str],
@@ -274,7 +277,7 @@ def write_record(path: str, program: str, argv: list[str], config: str, rig_line
         f'generated    {datetime.now().astimezone().isoformat(timespec="seconds")}',
         f'command      {program} {shlex.join(argv)}',
         f'folder       {os.getcwd()}',
-        f'commit       {source_commit()}',
+        f'commit       {rig_limits.source_commit()}',
         f'config       {os.path.realpath(config)}',
         *rig_lines,
         f'dt           {dt} s',
