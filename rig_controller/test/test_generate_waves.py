@@ -133,7 +133,7 @@ def test_acceleration_limit_read_when_set(tmp_path):
 
 # ---------------------------------------------------------------- gain and physics
 
-@pytest.mark.parametrize('period_s, gain', [(1.05, 1.12), (0.5, 0.88), (2.5, 1.05), (1.0, 1.11)])
+@pytest.mark.parametrize('period_s, gain', [(1.05, 1.175), (0.5, 0.94), (2.5, 1.12), (1.0, 1.17)])
 def test_gain_table(ladertanken, period_s, gain):
     assert gw.transfer_gain(ladertanken, period_s) == pytest.approx(gain)
 
@@ -163,22 +163,22 @@ def test_stroke_ratio_reference_values(tmp_path):
 
 
 @pytest.mark.parametrize('period_s, height_m, amplitude_m',
-                         [(1.0, 0.05, 0.021946), (1.5, 0.10, 0.066894), (1.3, 0.171, 0.092596)])
+                         [(1.0, 0.05, 0.020821), (1.5, 0.10, 0.064107), (1.3, 0.171, 0.089509)])
 def test_paddle_amplitude_matches_controller(ladertanken, period_s, height_m, amplitude_m):
     assert gw.paddle_amplitude(ladertanken, period_s, height_m) == pytest.approx(
         amplitude_m, rel=1e-3)
 
 
 def test_0171_m_at_13_s_fits_the_drive(ladertanken):
-    """0.171 m at 1.3 s (item38 run 2): +-224 deg and 181 rpm with the 2026-11-13 values.
+    """0.171 m at 1.3 s (item38 run 2): +-217 deg and 175 rpm with the 2026-12-01 table.
 
-    It needed +-248 deg and 200 rpm with the old geometry and gain table (wavemakers.yaml,
-    2026-10-20); the new table at 1.3 s is higher than the old one scaled to the new geometry.
+    It needed +-224 deg and 181 rpm with the 2026-11-13 table (WP1 read 6 % low then), and
+    +-248 deg and 200 rpm with the old geometry and gain table (wavemakers.yaml, 2026-10-20).
     """
     amplitude = gw.paddle_amplitude(ladertanken, 1.3, 0.171)
     lead = 0.000413
-    assert amplitude / lead == pytest.approx(224, abs=1)
-    assert amplitude * 2 * math.pi / 1.3 / lead / 6 == pytest.approx(181, abs=1)
+    assert amplitude / lead == pytest.approx(217, abs=1)
+    assert amplitude * 2 * math.pi / 1.3 / lead / 6 == pytest.approx(175, abs=1)
 
 
 # ---------------------------------------------------------------- test matrix
