@@ -122,8 +122,9 @@ call: change its last line from `});` to:
       }, options);
 ```
 
-`options` is the `rclcpp::SubscriptionOptions` set two statements above (lines 607-608). Nothing
-else changes; `release_resources()` already resets the group and the subscription.
+`options` is the `rclcpp::SubscriptionOptions` set two statements above (lines 610-611; the call
+is at line 613 as of 2026-12-01). Nothing else changes; `release_resources()` already resets the
+group and the subscription.
 
 **Test**, in **`test_controller_node.cpp`**, after `CancelAllGoalsCancelsARunningGoal`. It is
 the experiment, kept: it fails before the fix (every run) and passes after it.

@@ -56,114 +56,8 @@ Designs for open items are in sketches, each linked from its items:
 - [ ] **59. Record which code played each run.** (`rig_controller/src/play_dat.py`, `rpi/run.sh`)
   `generate_waves` and `transfer_function` write `source_commit()`, but `play_dat` and the controller don't, so a session can't show which code ran on the Pi (the ~49 ms late-start `play_dat` of 2026-11-17 is an example). `play_dat` writes the Pi's `git describe --dirty` into its session record, and `run.sh` logs it at startup. Decide whether `run.sh` refuses a `-dirty` tree. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
 
-- [ ] **43. Confirm the gain table with probes, and the per-run timeline. (rig)** (the gain table in `wavemakers.yaml`, `transfer_function`, `play_dat`)
-  The yaml has the 2026-11-13 geometry (attachment 1.39 m, lead 0.000413 m/deg) and gain table, with 0.8 s at 0.99 since 2026-11-17. The 2026-11-17 check (`~/wave_sessions/2026-11-17_check`, `check2.dat`, 1.0 m) reproduced 2026-11-13 within 2 %. It also found that catman's clock runs +255 ppm against the Pi's, and that `play_dat` started each goal ~49 ms late, adding up. Both are handled since `88363ba` (design and checks: `git show 88363ba:run_timeline_sketch.md`): `transfer_function` finds each run by itself and fits the drift, and `play_dat` sends each goal at its time in the file. On 2026-11-17 that gave late starts of 0 62 102 142 202 243 ms; irregular gain 1.019 (0.8 s) and 1.106 (1.0 s); regular 0.986 (0.8 s, a 7.2 s window only), then 1.107, 1.108, 1.126, 1.128 (1.0–1.6 s). Left: the old records without `--offset-s`, the new `play_dat` on the Pi, and a 0.8 s run long enough to trust. Pooling this session's runs with earlier ones into one gain model, later: [gain_estimation_sketch.md](gain_estimation_sketch.md).
-
-  **2026-11-18, with the stick and the rig, in this order:**
-
-  1. **The 2026-11-13 check without `--offset-s` (lab PC, stick in).** Rebuild first if the laptop install is older than `88363ba` (`cd ~/ros_ws && colcon build --packages-select rig_controller wavemaker_bringup`). The loop reruns each run's original command, from its `.txt`, without `--offset-s`:
-
-     ```bash
-     cd ~/wave_sessions/2026-11-13_check
-     cp /media/hydrolab-linux/LADERSCHTIC/check.ASC .
-     source ~/ros_ws/install/setup.bash
-     for run in 0 1 2 3 4; do
-       cmd=$(sed -n 's/^command      transfer_function //p' run$run.txt \
-             | sed 's/ --offset-s [-0-9.]*//; s/ -o run\([0-9]\)/ -o new_run\1/; s|/media/hydrolab-linux/LADERSCHTIC/check.ASC|check.ASC|')
-       eval ros2 run rig_controller transfer_function $cmd | grep -E '^(offset|runs|late|drift|error)'
-     done
-     for run in 0 1 2 3 4; do
-       python3 -c "import csv; a, b = (next(csv.DictReader(open(f))) for f in ('run$run.csv', 'new_run$run.csv')); print($run, a['period_s'], f\"{float(b['gain']) / float(a['gain']) - 1:+.2%}\")"
-     done
-     ```
-
-     Pass:
-     - every run analyses;
-     - `offset` about 16.0–16.3 s;
-     - `late` rises ~50 ms a run (the old `play_dat`);
-     - `drift` is *not measured* (regular runs only, one piece each);
-     - each gain is within 0.5 % of before.
-
-     The WP1 scaling is wrong in these records (×1.74), but that cancels in the comparison. If run 0 is refused *upside down*, that's step 7 below: note it and go on. If item38's `.dat` and `.ASC` are on the stick, also run README's item38 run 3 command and compare with `item38_run3_tf.csv` the same way.
-
-  2. **The Pi: the new `play_dat` and its clock.**
-
-     ```bash
-     ssh ladertanken@ladertanken-rpi.local
-     cd ~/ros_ws/src/hydrolab_rigs && git pull && git log --oneline -1    # 88363ba or later
-     cd ~/ros_ws && colcon build --packages-select rig_controller wavemaker_bringup
-     sudo systemctl restart wavemaker@ladertanken
-     chronyc tracking; timedatectl
-     ```
-
-     From `chronyc tracking`, note `Leap status` (synced or not), `Frequency` (the correction in ppm) and `System time`. On the catman PC, run `w32tm /query /status` in a command prompt. Together they say which clock the +255 ppm belongs to: if the Pi is synced and corrects by much less than 255 ppm, it's catman's.
-
-  3. **WP1 in catman.** Check the channel's scaling reads the sensor database's 0.0229 m/V. Zero it in still water, then move the probe -5, 0, +5 cm on its stand: it must read -50, 0, +50 mm (±1 mm). Check `WM_Position` is recorded. Measure the depth with a ruler. For 1.0 m, `WATER_DEPTH` in `/etc/default/wavemaker` stays empty; any other depth goes there (README, *Water depth*).
-
-  4. **The session file, on the Pi.** As `check2`, but with the 0.8 s run at 30 periods (a 19 s window, not 7 s):
-
-     ```bash
-     source ~/ros_ws/install/setup.bash && export ROS_DOMAIN_ID=1
-     mkdir -p ~/wave_sessions/2026-11-18_check && cd ~/wave_sessions/2026-11-18_check
-     cat > matrix.csv <<'END'
-     kind,period_s,height_m,steepness,n_periods,hs_m,tp_s,gamma,duration_s,seed,n_ramp,pause_s
-     irregular,,,,,0.03,1.2,3.3,600,1,5,60
-     regular,0.8,,1/60,30,,,,,,3,60
-     regular,1.0,,1/60,15,,,,,,3,60
-     regular,1.1,,1/60,15,,,,,,3,60
-     regular,1.3,,1/60,15,,,,,,3,60
-     regular,1.6,,1/60,15,,,,,,3,60
-     END
-     ros2 run rig_controller generate_waves ladertanken matrix.csv -o check3
-     ros2 run rig_controller play_dat check3.dat ladertanken --dry-run
-     ```
-
-     Pass: the dry run lists runs 0-5 without errors; the file is about 17 min long.
-
-  5. **Record and play.** Start catman (WP1, `WM_Position`) with at least 30 s of still water before the file. In a second Pi terminal, start the bag:
-
-     ```bash
-     source ~/ros_ws/install/setup.bash && export ROS_DOMAIN_ID=1
-     cd ~/wave_sessions/2026-11-18_check
-     ros2 bag record -o check3_bag /wavemakers/ladertanken/wavemaker_setpoint /wavemakers/ladertanken/wavemaker_position
-     ```
-
-     Then, in the first terminal, `ros2 run rig_controller play_dat check3.dat ladertanken`. No `late on the file` warning should show. Stop catman about 30 s after the last run, then the bag (Ctrl-C). Export the record as catman ASCII to the stick as `check3.ASC`.
-
-  6. **Analyse, on the lab PC.**
-
-     ```bash
-     mkdir -p ~/wave_sessions/2026-11-18_check && cd ~/wave_sessions/2026-11-18_check
-     scp -r ladertanken@ladertanken-rpi.local:wave_sessions/2026-11-18_check/{matrix.csv,check3.dat,check3.csv,check3.txt,check3_bag} .
-     cp /media/hydrolab-linux/LADERSCHTIC/check3.ASC .
-     source ~/ros_ws/install/setup.bash
-     for run in 0 1 2 3 4 5; do
-       ros2 run rig_controller transfer_function check3.dat ladertanken --run $run \
-           --record check3.ASC --probe WP1 --probe-distance-m 3.0 \
-           --stroke WM_Position --stroke-scale -1.342 --stroke-height-m 1.375 \
-           --depth-m 1.0 -o run$run --plot
-     done
-     ```
-
-     Use the measured depth, and `--probe-scale 0.001` if WP1 is exported in mm. Pass:
-     - **`late` within ±20 ms of 0** for every run (2026-11-17: up to 243 ms); what's left is the drive's lag changing with period. If it still rises ~50 ms a run, the Pi didn't get the new `play_dat` (step 2).
-     - **`drift`** near +255 ppm, with rms below a few ms. A clearly different value means one clock changes between boots. That's fine for `transfer_function`, which fits it every time, but note it with step 2's numbers.
-     - **Gains:**
-       - run 0 within 0.5 % of 2026-11-17's run 0 (1.106 at 1.0 s);
-       - runs 2–5 within 1 % of 2026-11-17 (1.107, 1.108, 1.126, 1.128);
-       - `drive` 0.98–1.00 and `chain` a few %.
-     - **0.8 s (run 1):** H/target = `gain` / 0.99. If the 19 s window and run 0 agree on a value more than 2 % from 0.99, update the yaml:
-       1. Set the 0.8 s entry (the second value of `wavemaker_transfer_gain_values`) to that value.
-       2. Run `python3 -m pytest -q rig_controller/test/`, then commit.
-       3. On the Pi: `git pull`, build `wavemaker_bringup` and restart the service.
-
-     Note the results and the date in COMMISSIONING.md, *Actuator conversion calibration*: the gains, the drift, the late starts and step 2's clock numbers.
-
-  7. (Claude, if wanted) `anchor_from_stroke` with a regular first run: the sign check refused `check.ASC` (negative peak -0.882 against +0.868). Refuse only when the negative peak is clearly larger (> 1.2 ×). Not needed for a file that starts with an irregular run.
-
-  Later, if a long session shows it: the drift per run instead of per file (the pieces' rms would grow first), and the drive's lag by period from the `runs` line once the late starts are gone.
-
-  Still open from October and 2026-11-05: long runs at 1.5 s and above see the beach reflection after about 21 s; measure before it arrives, or separate incident and reflected waves (3 probes, *Transfer function from every run*).
+- [x] **43. Confirm the gain table with probes, and the per-run timeline. (rig)** (the gain table in `wavemakers.yaml`, `transfer_function`, `play_dat`)
+  Done 2026-12-01 (`~/wave_sessions/2026-12-01_check3` and `_check4`); details in COMMISSIONING.md, *Ladertanken*, and the probe sketch's *Results*. `play_dat` on the Pi sends goals on the file's timeline (0–25 ms late, no build-up) and `transfer_function` finds the runs without `--offset-s` (catman +255 ppm). The table was confirmed only after WP1 was found to read 6.2 % low (now 0.0244 m/V): the new table checks at 0.983–0.996 from 0.8 to 1.8 s; 2.0 s set to 1.29 from that check; 0.6 s still not measured. Left: rescale the 2026-11-13 and 11-17 analyses with `--probe-scale 1.066` if they are used again. Remove this item when read.
 
 ## Medium
 
@@ -179,7 +73,13 @@ Designs for open items are in sketches, each linked from its items:
 - [ ] **61. Split `controller_node.cpp`.** (`rig_controller/src/controller_node.cpp`, `rig_controller/test/test_controller_node.cpp`)
   1483 lines, its test 2059. Items 29, 30, 36, 45 and 56 all touch it. Move the lifecycle, goal execution and soft stop / fault handling into their own files, with no change in behaviour; the existing tests must pass unchanged. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
 
+- [ ] **66. Ladertanken: the flap is not upright after a service restart, so the first file goal starts 1 s late.** (`rig_controller/src/play_dat.py`, `rig_controller/src/controller_node.cpp` `prepare_goal()`; rig) Sketch: [remaining_items_sketch.md](remaining_items_sketch.md), section 66.
+  2026-12-01 check4 (`~/wave_sessions/2026-12-01_check4`): after `systemctl stop/start wavemaker@ladertanken` the flap rested at −7.35 mm (draw wire × −1.342) instead of upright; in check3, without a restart, it was within 0.1 mm before every run. More than `return_to_upright_default_tolerance_m` (2 mm), so `prepare_goal` blended run 0 in over `return_to_upright_min_duration_s` (1.0 s), and the whole run played 1.0 s late. The drive is disabled while the service is down and the wavemaker is not homed on activation, so the flap stays where it drifted. Also log the blend at INFO (`blending 7.4 mm over 1.0 s before the goal`): the journal shows no goal lines at all, so this was found only from the draw wire.
+
 ## Low
+
+- [ ] **67. `transfer_function`: a shifted anchor run makes the per-run walk lock one period off.** (`rig_controller/src/transfer_function.py` `walk()`)
+  2026-12-01 check4 (regular runs only, run 0 blended in 1.0 s late, see 66): every later run's lag came out as −1.0 s + T + drift (−0.08 … +1.13 s), i.e. the search within ±0.4 T snapped to the next whole period. Gains were unaffected (the same with `--offset-s 25.281 --drift-ppm 255`), but `late` and the phases were wrong. Warn when a run's lag differs from the previous one by more than about T/4, or when a file has no irregular run to anchor on; the warning should suggest `--offset-s` and `--drift-ppm`.
 
 - [ ] **56. Log when soft stop messages resume.** (`rig_controller/src/controller_node.cpp` `check_soft_stop_liveness()`)
   A gap of more than `soft_stop_timeout_s` (0.2 s) logs `No Soft stop message received ...; treating as stopped` and stops a running motion, but nothing is logged when the messages come back, so the journal can't show how long a gap lasted. Seen 2026-11-12 (Test 3, level 3 restart): a gap 3.3 s after start, likely DDS settling; harmless then. Log once on recovery, e.g. `Soft stop messages resumed after 340 ms`. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).

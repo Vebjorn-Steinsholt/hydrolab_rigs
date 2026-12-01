@@ -171,6 +171,25 @@ ros2 topic hz /wavemakers/ladertanken/probe_range          # about 20 Hz
      dropouts are still under 10 %, the echoes are lost at the crests or troughs, not at
      random, and the probe stops working at a lower steepness than the dropout share says.
 
+**Results, 2026-12-01** (Ladertanken, depth 1.0 m, HC-SR04 next to WP1 at 3 m, 0.37 m above
+the water; `~/wave_sessions/2026-12-01_check3` and `_check4`):
+
+- **Check 3: passed for 1.0–1.8 s.** Gains against WP1 (recalibrated the same day, 0.0244 m/V;
+  at its old 0.0229 the probe read 6 % higher everywhere, which was WP1's fault): 0.993–1.004
+  at 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6 and 1.8 s, on two files and two gain tables. Coherence
+  1.000 on regular runs, 0.99+ in the irregular band. Dropouts 0 %.
+- **Below 1.0 s it reads low:** 0.92–0.93 at 0.8 s on both files, 0.98 at 0.9 s. Probably the
+  cone (about 10 cm across at 0.37 m) against a 1 m wave, with the first echo in the cone
+  reported. Use WP1, or a correction, below 1.0 s.
+- **Check 4, partly:** 1.5 s at 1/60, 1/40 and 1/28 gave 0.996, 0.971 and 0.966 against WP1,
+  with 0 % dropouts even at 1/28 (H 0.12 m). The loss is at the crests (5 % at 1/28), not the
+  troughs, so the dropout share alone does not show where the probe stops working.
+- **Clock:** the probe's stamps against `play_dat`'s file timeline +8 ppm, rms 1.9 ms over the
+  irregular run (both on the Pi's clock).
+- **Practical:** source `~/ros_ws/install/setup.bash` in every RPi4 shell; record the bag on the
+  RPi4 (the RPi5 lacks `wave_probe_interfaces`); stop it with one Ctrl-C so `metadata.yaml` is
+  written. The bag → CSV export is not written yet; the CSVs above came from a one-off script.
+
 ## Open
 
 - **The board:** an Uno R3, a Nano, or an Adalogger (a crystal clock, so decision 2's ε is

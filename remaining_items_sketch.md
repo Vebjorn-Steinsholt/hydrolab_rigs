@@ -21,8 +21,8 @@ line numbers are hints only.
 
 ## Order
 
-1. **59, 58** before the next rig session. They tell you which code ran, and keep a broken
-   commit from reaching the Pi.
+1. **59, 66, 58** before the next rig session. They tell you which code ran and when the file
+   started, start the first run on time, and keep a broken commit from reaching the Pi.
 2. **56** together with 36 (controller_fixes_sketch section 1). Both touch the soft stop
    subscription, and 56 reuses 36's log capture.
 3. **55, 45** together. Both are about reading a drive fault from the journal.
@@ -43,6 +43,11 @@ says which version was on the Pi.
    goal: run index, kind, the wall time the goal was sent (`time.time()`, ISO with ms), and the
    result. The send times are what the timeline in `transfer_function` (88363ba) estimates, so
    they can be compared with them later.
+   - Also one header line `file t0` with the wall time of the file's time 0 (`t0_s` in `play()`
+     converted to `time.time()`, ISO with ms and as epoch seconds). The probe's stamps are on
+     the same clock (the RPi4 follows the RPi5 by chrony), so the probe export
+     (wave_probe_node_sketch.md, change 8) can put the file's start at time 0. On 2026-12-01 the
+     probe needed a manual `--offset-s`, found by cross-correlation with WP1.
 3. **`-dirty` warns, it doesn't refuse.** A Pi with a local edit can still be needed in a
    session. The warning goes on the first line of the record and of the terminal output.
 4. `run.sh` logs the commit to the journal before `exec`. Then the controller's version is in
@@ -74,6 +79,42 @@ says which version was on the Pi.
 **Docs.** README *Check and play*: where the record is and what it holds. rpi/README
 *Troubleshooting*: `journalctl -u wavemaker@ladertanken | grep hydrolab_rigs` shows the version
 that ran.
+
+## 66. Upright before the first file goal; log the blend
+
+**Problem** (2026-12-01, `~/wave_sessions/2026-12-01_check4`). After `systemctl stop/start
+wavemaker@ladertanken` the flap stood at −7.35 mm: the drive is disabled while the service is
+down, and the IndraDrive wavemaker is not homed on activation (`on_activate()` only starts the
+actuator). The first goal of `check4.dat` therefore started more than
+`return_to_upright_default_tolerance_m` (2 mm) from its first position, and `prepare_goal()`
+(line 838) blended it in over `return_to_upright_min_duration_s` (1.0 s). Run 0 played 1.0 s late;
+the later runs were on time. Nothing in the journal showed it: the controller logs no goals.
+
+**Decisions.**
+1. **`play_dat` returns the flap to upright before the first goal,** with the controller's
+   `return_to_upright` service (`rig_interfaces/srv/ReturnToUpright`, as `rig_web` calls it:
+   `requester='play_dat'`, `tolerance=0.0` for the controller's default). Not on activation:
+   moving the flap on its own when the service starts would surprise people at the tank.
+2. **The controller logs every blend** at INFO in `prepare_goal()`, when `blend_duration > 0`:
+   `blending 7.4 mm over 1.0 s into the goal`.
+3. The blend stays: it is what keeps a goal from jumping when the flap is off its first position.
+
+**Changes.**
+- `rig_controller/src/play_dat.py` `play()`: after `wait_for_server`, create a
+  `ReturnToUpright` client, call it once with a timeout (`SERVER_TIMEOUT_S`), and stop with exit
+  code 3 if it isn't `SUCCESS` (status and message in the error). Skip it for `--dry-run`. Write
+  the result to the record (59).
+- `rig_controller/src/controller_node.cpp` `prepare_goal()`: the INFO line above, after
+  `blend_duration` is computed.
+
+**Tests.**
+- `test_play_dat.py`, with the fake controller: the upright call comes before the first goal; a
+  refused upright (`BUSY`) stops before any goal is sent.
+- `test_controller_node.cpp`: a pregenerated goal started 5 mm from its first position logs the
+  blend line (reuse 36's log capture); one started within 2 mm doesn't.
+
+**Check on the rig.** Restart the service, play a short file: the journal shows the upright
+call and no blend line, and `transfer_function` gives run 0 the same lag as the others.
 
 ## 58. Run all tests automatically
 

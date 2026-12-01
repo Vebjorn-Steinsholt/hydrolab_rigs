@@ -10,6 +10,7 @@ firmware and the udev rule (UNO R4 WiFi). The full text of the done parts is in
 `git show 255d566:wave_probe_node_sketch.md`. Left:
 
 - the stamp creep (*Results*, last point);
+- the bag → CSV export (change 8), so a probe bag goes into `transfer_function`;
 - the README, `probe@.service` and `probe.sh`;
 - checks 3–6.
 
@@ -130,6 +131,44 @@ Changes 1–4 are done (`package.xml` and `CMakeLists.txt`, `probe_serial.py`,
    node doesn't start; and the service needs a `ReentrantCallbackGroup`, or a second request
    is queued instead of refused.
 
+8. **`wave_probe/src/probe_bag_to_csv.py` (new): a probe bag as a CSV that `transfer_function`
+   reads.** On 2026-12-01 (`~/wave_sessions/2026-12-01_check3`) a one-off script did this; the
+   probe then matched WP1 within 1 % at 1.0–1.8 s (probe sketch, *Results*).
+
+   What `transfer_function` needs: `read_csv` wants a uniform time column first
+   (`transfer_function.py:102`), and the record's rate must be a whole multiple of the file's
+   (line 568). 20 Hz is not a multiple of a 50 Hz file, so the export resamples.
+
+   ```text
+   probe_bag_to_csv <bag> -o probe.csv [--topic …/surface_elevation] [--rate-hz 50]
+                    [--played <file>_played_<time>.txt]
+   ```
+
+   - **Read** with `rosbag2_py.SequentialReader`. Open the `.mcap` itself with
+     `storage_id='mcap'` when `metadata.yaml` is missing (the check3 bag had none: stopped with
+     more than one Ctrl-C), else the folder.
+   - **Use `header.stamp`,** not the bag's receive time: it is when the sound reached the water,
+     on the Pi's clock.
+   - **Onto a uniform 20 Hz grid** with `np.interp` over the finite samples. A grid point counts
+     as a gap when no finite sample lies within 30 ms (not 25: the stamps scatter up to 0.8 ms,
+     and 25 ms counted 0.11 % false gaps on check3).
+   - **Refuse more than 10 % gaps** (check 3's limit); print the share either way.
+   - **Resample** to `--rate-hz` with `scipy.signal.resample_poly` (20 → 50 Hz: up 5, down 2;
+     `fractions.Fraction(rate / 20).limit_denominator(100)` in general). Band-limited, so nothing
+     is lost below 10 Hz.
+   - **Time 0:** with `--played`, the `file t0` line of `play_dat`'s record
+     (remaining_items_sketch.md, 59) is time 0, so `transfer_function` needs no `--offset-s`.
+     Without it, the first sample is time 0, and the first stamp's wall time is printed, so the
+     offset can be found by hand. Don't use catman's `T0`: its PC was about 7 min 20 s off the
+     Pis on 2026-12-01.
+   - **Write** `time_s,eta_m`, and print rows, duration, rate, gap share and the first stamp.
+   - Install it in `CMakeLists.txt` as the node is (`RENAME probe_bag_to_csv`); `exec_depend`
+     `rosbag2_py`, `python3-scipy` and `rosidl_runtime_py` in `package.xml`.
+
+   Then: `transfer_function check.dat ladertanken --run N --record probe.csv --probe eta_m
+   --probe-distance-m <x> --depth-m <h> -o hc_runN`. Below 1.0 s the probe reads 2–8 % low
+   (probe sketch, *Results*): use WP1 there.
+
 ## Tests
 
 Written (2026-11-26):
@@ -155,6 +194,11 @@ Written (2026-11-26):
   SIGINT is allowed 2 s, not 1: it took 1.3 s on the RPi4, since the reader join alone can
   take 1 s.
 
+- `wave_probe/test/test_probe_bag_to_csv.py` (change 8; a bag written in the test with
+  `rosbag2_py.SequentialWriter`, 20 Hz stamps with 0.5 ms scatter, a known sine): the CSV is
+  uniform at 50 Hz and the sine's amplitude and phase come through within 0.5 %; 5 % `nan`
+  passes and 15 % is refused; with a `--played` record, a sample stamped at `t0 + 10 s` lands at
+  10 s; an `.mcap` without `metadata.yaml` reads.
 - Docs: `wave_probe/README.md`, a short one: what the node does, its parameters and the line
   format. Link it from the probe sketch, and from `rpi/README.md`'s *The probe Pi*.
 

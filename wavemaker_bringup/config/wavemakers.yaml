@@ -56,14 +56,15 @@
     # its 1-cm holes read 6.2 % low (0.0229 -> 0.0244 m/V), so every table before this one is
     # ~6 % low. Regular runs with WP1 corrected: 0.8, 1.0, 1.1, 1.3, 1.5 (1/60, 1/40, 1/28 within
     # 0.5 %) and 1.6 s, +-0.001-0.003. 0.9, 1.2 and 1.4 s from the irregular run of the same file;
-    # 0.6, 1.8 and 2.0 s not measured: the 2026-11-13 values x 1.066. To be checked with regular
-    # runs at 0.9, 1.2, 1.4 and 1.8 s.
+    # 0.6 and 1.8 s: the 2026-11-13 values x 1.066. Checked the same afternoon with regular runs
+    # (2026-12-01_check4): measured / table 0.983-0.996 at 0.8, 0.9, 1.0, 1.2, 1.4 and 1.8 s;
+    # 2.0 s measured 1.295 +-0.017 (was 1.12). 0.6 s is still not measured.
     # 2026-11-13 (WP1 at 0.0229, so ~6 % low): [0.88, 0.99, 1.15, 1.11, 1.13, 1.15, 1.16, 1.13,
     # 1.15, 1.15, 1.11, 1.05], from item38 run 3 (irregular, Hs 0.03 m, 120 s, depth 0.98 m).
     # Before 2026-11-13 (old geometry): [0.64, 0.70, 0.78, 0.80, 0.71, 0.76, 0.76, 0.75, 0.75,
     # 0.75, 0.74, 0.76], from the 2026-10-20 WP1 runs (Calib20oct.BIN).
     wavemaker_transfer_gain_periods: [0.6, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2.0]
-    wavemaker_transfer_gain_values:  [0.94, 1.05, 1.16, 1.17, 1.18, 1.19, 1.20, 1.20, 1.20, 1.20, 1.18, 1.12]
+    wavemaker_transfer_gain_values:  [0.94, 1.05, 1.16, 1.17, 1.18, 1.19, 1.20, 1.20, 1.20, 1.20, 1.18, 1.29]
 
 /wavemakers/ladertanken/bridge:
   ros__parameters:
