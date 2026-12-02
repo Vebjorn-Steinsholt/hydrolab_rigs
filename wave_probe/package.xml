@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>Reads the HC-SR04 probe's Arduino over serial and publishes sensor_msgs/Range.</description>
   <maintainer email="vebjorn.steinsholt@ntnu.no">Vebjorn Steinsholt</maintainer>
-  <license>TODO: License declaration</license>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
