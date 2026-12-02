@@ -277,11 +277,11 @@ bool IndraDrive::disable() {
     bool ok = true;
     if (enabled_.load() && drv_.online()) {
         set_control(kOperatingMode | kDriveOn);  // Drive Halt: decelerate and hold
-        ok = wait_for("standstill", cfg_.step_timeout_ms, standstill, false);
+        ok = wait_for("standstill", cfg_.disable_timeout_ms, standstill, false);
     }
     enabled_.store(false);
     set_control(kOperatingMode);  // torque off
-    if (drv_.online()) ok = wait_for("torque off", cfg_.step_timeout_ms, without_torque, false) && ok;
+    if (drv_.online()) ok = wait_for("torque off", cfg_.disable_timeout_ms, without_torque, false) && ok;
     return ok;
 }
 

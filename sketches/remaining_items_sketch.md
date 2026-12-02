@@ -5,12 +5,14 @@ why. Items 29, 30, 31, 32 and 36 are in [controller_fixes_sketch.md](controller_
 54 in [oscillator_centre_sketch.md](oscillator_centre_sketch.md), and the long-term part of 43 in
 [gain_estimation_sketch.md](gain_estimation_sketch.md).
 
-**Status (2026-12-07):** open: 19, 45, 49, 52, 55, 56, 60, 61, 65, and 58's later part (CI);
-45, 55 and 56 go into `controller_fixes` (TODO B1). The done items' sections (57–59, 62–64, 66,
-67; 59 and 66 passed on the rig on 2026-12-03) were dropped on 2026-12-07: read them with
-`git show 80f4ed1:remaining_items_sketch.md`. Checked against `master` at `9ac7b46`, with line
-numbers and the code around each change; not checked since. Each change names the function or block it goes in
-(item 62); line numbers hold for the commit given.
+**Status (2026-12-07):** open: 19, 45, 49, 52, 55, 56, 60, 61, 65, and 58's later part (CI).
+56, 55 and 45 go into `controller_fixes` (TODO B1); their code blocks were rewritten on
+2026-12-02 against `89ad9e4`, with the code around each change. Line numbers in
+`controller_node.cpp`, `indradrive.cpp` and `indradrive_actuator.cpp` have since moved a few
+lines; find each block by its function. 61, 60 and 52 have no code blocks yet (61 waits for B1;
+60 and 52 are Claude's). The done items' sections (57–59, 62–64, 66, 67; 59 and 66 passed on
+the rig on 2026-12-03) were dropped on 2026-12-07: read them with
+`git show 80f4ed1:remaining_items_sketch.md`.
 
 **No sketch, on purpose:**
 
@@ -39,71 +41,169 @@ example once someone else pushes too.
 
 ## 56. Log when soft stop messages resume
 
+Homework B1, with 55 and 45 (controller_fixes_sketch sections 2–4 are done). The code blocks follow
+the same rule as there: copied from `89ad9e4` with the surrounding lines, `// NEW` /
+`// CHANGED` / `// REMOVE` on the lines to type. Claude writes the tests.
+
 **Problem.** A gap is logged when it starts but not when it ends, so the journal can't show how
 long it was.
 
 **Decision.** Log the recovery in the subscription callback, not in
-`check_soft_stop_liveness()`. The callback already does
-`soft_stop_last_msg_ns_.exchange(steady_now_ns())`, and its return value is the previous
-message's time, so the gap is known exactly there. After 36's fix the callback runs in its own
-group, so it fires on time. Log only gaps longer than `soft_stop_timeout_ns_`, which are the
-ones `check_soft_stop_liveness()` reported.
+`check_soft_stop_liveness()`. The callback already calls
+`soft_stop_last_msg_ns_.exchange(...)`, which returns the previous message's time, so the gap is
+known exactly there. After 36's fix the callback runs in its own group, so it fires on time.
+Log only gaps longer than `soft_stop_timeout_ns_`: those are the ones
+`check_soft_stop_liveness()` reported.
 
-**Change.** `controller_node.cpp`, the `soft_stop` subscription's lambda in `on_configure()`:
+**Change.** `rig_controller/src/controller_node.cpp`, `on_configure()`, the `soft_stop`
+subscription, line 614. The `if` that logs `Soft stop connected` becomes three lines and an
+`else if`:
 
 ```cpp
-const int64_t now = steady_now_ns();
-const int64_t previous = soft_stop_last_msg_ns_.exchange(now);
-if (previous == 0) {
-  RCLCPP_INFO(get_logger(), "Soft stop connected");
-} else if (now - previous > soft_stop_timeout_ns_) {
-  RCLCPP_WARN(get_logger(), "Soft stop messages resumed after %.0f ms", (now - previous) / 1e6);
-}
+    soft_stop_subscription_ = create_subscription<std_msgs::msg::Bool>(
+        "soft_stop", rclcpp::QoS(1).reliable().transient_local(),
+      [this](const std_msgs::msg::Bool & msg) {
+        if (soft_stop_last_msg_ns_.exchange(steady_now_ns()) == 0) {             // REMOVE
+        const int64_t now_ns = steady_now_ns();                                  // NEW
+        const int64_t previous_ns = soft_stop_last_msg_ns_.exchange(now_ns);     // NEW
+        if (previous_ns == 0) {                                                  // NEW
+          RCLCPP_INFO(get_logger(), "Soft stop connected");
+        } else if (now_ns - previous_ns > soft_stop_timeout_ns_) {              // NEW
+          RCLCPP_WARN(                                                           // NEW
+            get_logger(), "Soft stop messages resumed after %.0f ms",           // NEW
+            (now_ns - previous_ns) / 1e6);                                       // NEW
+        }
+        const bool was_stopped = soft_stopped_.exchange(msg.data);
+        if (msg.data && !was_stopped) {
+          RCLCPP_WARN(
+                get_logger(), "Soft stop engaged: stopping the motion");
 ```
 
-**Test** (`test_controller_node.cpp`, reusing `LogCapture` in `test_controller_node.cpp`). Publish at 50 ms, pause
-400 ms, then resume. Expect exactly one `resumed after` line, with a value between 400 and
-600 ms. With no pause, expect none.
+**Test (Claude),** in `test_controller_node.cpp` with `LogCapture`: publish every 50 ms, pause
+400 ms, resume. Exactly one `resumed after` line, with a value between 400 and 600 ms. With no
+pause, none.
 
 ## 55. Units in the `Drive status` line
 
-**Problem.** `IndraDrive::describe()` prints `deg` and `rpm`, but the vertical oscillator's
+**Problem.** `IndraDrive::describe()` prints `deg` and `rpm`, but on the vertical oscillator the
 values are mm and 10 mm/min.
 
-**Decision.** Put the labels in `IndraDriveConfig` (`position_unit = "deg"`,
-`velocity_unit = "rpm"`), not in `describe()`'s signature. `IndraDriveActuator` sets them where
-it fills `drive_config` from `drive_motion`. That way `describe()`'s callers
-(`IndraDrive::enable()`'s error text, `mgate_example`) stay unchanged and get the right units
-too. Use `"mm"` and `"10 mm/min"` for linear drives, as decided 2026-11-12. Change labels only,
-not values: `position_deg()`/`velocity_rpm()` already return tag units.
+**Decision.** Put the labels in `IndraDriveConfig`, not in `describe()`'s signature.
+`IndraDriveActuator` sets them where it fills `drive_config`. Then `describe()`'s other callers
+(`IndraDrive::enable()`'s error text, `mgate_example`) need no change and also get the right
+units. Linear drives get `"mm"` and `"10 mm/min"`, as decided 2026-11-12. Only the labels
+change, not the values: `position_deg()` and `velocity_rpm()` already return the drive's own
+units.
 
-**Changes.**
-- `drivers/mgate5101_driver/include/mgate/indradrive.h`, `IndraDriveConfig`: the two
-  `std::string` fields.
-- `drivers/mgate5101_driver/src/indradrive.cpp`, `describe()`: `%s` for the two units, from
-  `cfg_`.
-- `rig_controller/src/indradrive_actuator.cpp`, where `drive_config` is filled: set them when
-  `drive_motion` is `linear`.
+**Change 1.** `drivers/mgate5101_driver/include/mgate/indradrive.h`, `struct IndraDriveConfig`,
+line 68. `<string>` is already included (the struct has a `std::string` at line 60).
 
-**Test** (`test_indradrive_actuator.cpp`). A linear actuator's `IndraDriveActuator::status()`, which
-returns `describe()`, contains `mm` and `10 mm/min` and not `deg`. The angular default still
+```cpp
+    double min_position = -550.0;
+    double max_position = 500.0;
+    double max_velocity_rpm = 100.0;
+    double in_position_tol_deg = 0.1;  // S-0-0057 position window
+    // Labels for describe(); the values are in the drive's own units.   // NEW
+    std::string position_unit = "deg";                                   // NEW
+    std::string velocity_unit = "rpm";                                   // NEW
+
+    int step_timeout_ms = 10000;  // per state-machine step in enable()/disable()
+};
+```
+
+(After controller_fixes_sketch section 2, `disable_timeout_ms` is under `step_timeout_ms`.
+That doesn't affect this change.)
+
+**Change 2.** `drivers/mgate5101_driver/src/indradrive.cpp`, `IndraDrive::describe()`, line 87.
+Each fixed unit in the format string becomes `%s`, with an argument after the value:
+
+```cpp
+std::string IndraDrive::describe() const {
+    const std::uint16_t sw   = status_word();
+    const std::uint32_t diag = diag_number();
+    static const char* const kReady[] = {"--", "bb", "Ab", "AF"};
+
+    char buf[200];
+    std::snprintf(buf, sizeof(buf),
+                  "SW=0x%04X %s %s%s%s%s pos=%10.4f %s vel=%9.4f %s diag=%X%04X slave=%s",   // CHANGED: deg -> %s, rpm -> %s
+                  sw, in_operating_mode(sw) ? "OM" : "PM", kReady[(sw >> 14) & 0x3u],
+                  (sw & indra_sw::kClass1Error) ? " ERROR" : "",
+                  (sw & indra_sw::kClass2Warning) ? " warn" : "",
+                  (sw & indra_sw::kTargetReached) ? " inpos" : "",
+                  position_deg(), cfg_.position_unit.c_str(),                                  // CHANGED
+                  velocity_rpm(), cfg_.velocity_unit.c_str(),                                  // CHANGED
+                  static_cast<unsigned>((diag >> 16) & 0xFu), static_cast<unsigned>(diag & 0xFFFFu),
+                  slave_live() ? "live" : "DOWN");
+    return buf;
+}
+```
+
+The line `(sw & indra_sw::kTargetReached) ? " inpos" : "", position_deg(), velocity_rpm(),`
+is split into the three lines above. 200 characters are still enough: the longest line is
+about 110.
+
+**Change 3.** `rig_controller/src/indradrive_actuator.cpp`, the constructor, line 116. The
+linear branch, which already exists, sets the labels:
+
+```cpp
+  mgate::IndraDriveConfig drive_config;
+  drive_config.profibus_address = profibus_address;
+  if (scale_.angular) {
+    drive_config.min_position = node.get_parameter("min_position_deg").as_double();
+    drive_config.max_position = node.get_parameter("max_position_deg").as_double();
+  } else {
+    const double a = scale_.to_drive(node.get_parameter("travel_minimum_m").as_double());
+    const double b = scale_.to_drive(node.get_parameter("travel_maximum_m").as_double());
+    drive_config.min_position = std::min(a, b);
+    drive_config.max_position = std::max(a, b);
+    // The vertical oscillator's T2 tags (COMMISSIONING.md). Check them for item 19's drives.   // NEW
+    drive_config.position_unit = "mm";                                                          // NEW
+    drive_config.velocity_unit = "10 mm/min";                                                   // NEW
+  }
+  drive_config.max_velocity_rpm = node.get_parameter("max_velocity_rpm").as_double();
+```
+
+**Test (Claude),** in `test_indradrive_actuator.cpp`: a linear actuator's `status()` (which
+returns `describe()`) contains `mm` and `10 mm/min` and not `deg`. The angular default still
 says `deg` and `rpm`.
 
 ## 45. A drive fault logs a burst of lifecycle errors
 
 **Decision: option (b), plus one line from the controller.** Keep today's path: deactivate,
 `ERROR`, then `on_error` releases. The unit test `DriverFaultReleasesResourcesAndAllowsReconfigure`
-covers it, and it releases the drive even with no lifecycle manager. Option (a) would make
-releasing the drive depend on the manager. The burst then stays, but it is announced.
+covers it, and the drive is released even without a lifecycle manager. With option (a),
+releasing the drive would depend on the manager. The burst of errors stays, but the line before
+it explains it.
 
-**Changes.**
-- `controller_node.cpp`, `process_driver_fault()`: after `Driver fault: %s`, log once:
-  `The lifecycle manager will now report this node as down; those errors follow from this fault.`
-- `rpi/README.md`, *Troubleshooting*: a row "many `ERROR` lines, `CRITICAL FAILURE ... IS DOWN`
-  → search for `Driver fault:` first; the rest follows from it", with the F2026 example.
+**Change.** `rig_controller/src/controller_node.cpp`, `process_driver_fault()`, line 1400:
 
-**Test.** Extend `DriverFaultReleasesResourcesAndAllowsReconfigure`: the follow-up line is
-logged once, after `Driver fault:`. It uses `LogCapture` in `test_controller_node.cpp`.
+```cpp
+    if (get_current_state().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
+      RCLCPP_WARN(
+        get_logger(), "Driver fault occurred but node is not active: %s", reason.c_str());
+      return;
+    }
+
+    RCLCPP_ERROR(get_logger(), "Driver fault: %s", reason.c_str());
+    RCLCPP_ERROR(                                                                         // NEW
+      get_logger(),                                                                       // NEW
+      "The lifecycle manager will now report this node as down; those errors follow "     // NEW
+      "from this fault.");                                                                // NEW
+    abort_active_goal();
+    fault_transition_pending_.store(true);
+    trigger_transition(lifecycle_msgs::msg::Transition::TRANSITION_DEACTIVATE);
+  }
+```
+
+`ERROR`, not `INFO`, so `grep ERROR` (rpi/README *Troubleshooting*) shows it right under
+`Driver fault:`.
+
+**Docs (Claude):** `rpi/README.md`, *Troubleshooting*, a row: many `ERROR` lines and
+`CRITICAL FAILURE ... IS DOWN` → search for `Driver fault:` first, the rest follows from it
+(the F2026 example).
+
+**Test (Claude):** `DriverFaultReleasesResourcesAndAllowsReconfigure` also checks that the line
+is logged once, after `Driver fault:`.
 
 ## 49. The page's heartbeat margin
 
@@ -209,7 +309,14 @@ Also `drivers/mgate5101_driver/CMakeLists.txt`: the `install` line.
 
 ## 65. Lint the Python
 
-- `ruff check rig_controller/src rig_controller/test rig_web` with a `ruff.toml`:
-  line length 100, the style the files already use, and rules `E,F,W,I,B`.
+- `ruff check rig_controller/src rig_controller/test rig_web` with a new `ruff.toml` at the
+  repository root (line length 100, as the files already use):
+
+  ```toml
+  line-length = 100
+
+  [lint]
+  select = ["E", "F", "W", "I", "B"]
+  ```
 - Fix or silence the first run's findings in one commit, then add it to the pre-push hook (58).
 - `mypy` is not worth it yet: only some functions are typed.

@@ -27,6 +27,7 @@
     max_position_deg: 275.0
     in_position_tol_deg: 0.1
     step_timeout_ms: 10000
+    disable_timeout_ms: 3000
     # The code's defaults, written out (2026-11-12) so every limit is visible here.
     max_goal_acceleration_mps2: 0.0   # 0 = no limit: only the drive's own acceleration limits a goal
     min_period_s: 0.0                 # 0 = no limit

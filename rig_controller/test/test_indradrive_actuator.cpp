@@ -251,6 +251,34 @@ TEST_F(IndraDriveActuatorTest, HaltAfterStopDoesNothing)
   EXPECT_FALSE(actuator.faulted());
 }
 
+// Item 29: disable() waits disable_timeout_ms for standstill and again for torque off, not
+// step_timeout_ms (10 s each), and sends torque off even when the drive never stops.
+TEST_F(IndraDriveActuatorTest, StopGivesUpAfterDisableTimeout)
+{
+  FakeMGate fake;
+  auto options = actuator_options(fake.port());
+  options.append_parameter_override("disable_timeout_ms", 200);
+  auto node = actuator_node("actuator_disable_timeout_test", options);
+  rig_controller::IndraDriveActuator actuator(*node);
+  const auto logger = node->get_logger();
+
+  ASSERT_TRUE(actuator.start(logger));
+  ASSERT_TRUE(actuator.write_setpoint({30.0, 60.0, 0.0}));
+  ASSERT_TRUE(fake.wait_for([&] {return std::abs(fake.target_deg() - 30.0) < 1e-6;}));
+  fake.stick();
+  const int reads = fake.input_reads();
+  ASSERT_TRUE(fake.wait_for([&] {return fake.input_reads() >= reads + 2;}));
+
+  const auto stop_start = std::chrono::steady_clock::now();
+  actuator.stop();
+  const double stop_duration_s = std::chrono::duration<double>(
+    std::chrono::steady_clock::now() - stop_start).count();
+
+  EXPECT_GE(stop_duration_s, 0.35);  // both waits ran out
+  EXPECT_LT(stop_duration_s, 1.0);   // 20 s with step_timeout_ms
+  EXPECT_EQ(fake.control_word(), FakeMGate::kOperatingMode);  // torque off sent anyway
+}
+
 TEST_F(IndraDriveActuatorTest, CanBeRecreatedAfterParametersAreDeclared)
 {
   auto node = std::make_shared<rclcpp_lifecycle::LifecycleNode>(

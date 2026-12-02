@@ -82,7 +82,7 @@ before connecting to hardware. Changes take effect at the next `configure`.
 | `actuator_lead_m_per_degree` | Angular only: paddle travel per drive degree. |
 | `actuator_upright_angle_deg` | Angular only: drive angle at upright. |
 | `min_position_deg` / `max_position_deg` | Angular travel limits in drive degrees. Goals that leave them are rejected; the drive also refuses targets outside them. |
-| `travel_minimum_m` / `travel_maximum_m` | Linear travel limits in m around the rig's zero. Goals that leave them are rejected; an IndraDrive's drive-side limits are derived from them (one set of limits). |
+| `travel_minimum_m` / `travel_maximum_m` | Linear travel limits in m around the rig's zero. Goals that leave them are rejected; an IndraDrive's drive-side limits are derived from them (one set of limits). Declared for every drive; ignored for an angular drive. |
 | `min_position_m` / `max_position_m` | LinMot only: the bridge firmware's limits (5…195 mm). |
 | `max_velocity_rpm` | IndraDrive speed limit, in the drive's velocity tag units: rpm on the angular drives, 10 mm/min on the vertical oscillator (600 = 0.1 m/s). Goals whose peak speed exceeds it are rejected. Required by `play_dat` and the generators (`rig_limits`), which derive the speed in m/s from it. |
 | `hold_velocity_rpm` | Speed cap used when stopping and holding position, in the same units (default 10, ≤ `max_velocity_rpm`). |
@@ -118,7 +118,8 @@ travel limits keeps it far inside the register's range.
 | `profibus_address` | The drive's PROFIBUS address, used to check that it is live. |
 | `poll_interval_ms` | Gateway exchange period. **The control loop runs at this rate.** See [Choosing the poll interval](#choosing-the-poll-interval). |
 | `write_only_dirty` | Default `false`: outputs are written every cycle (needed for the MGate output fault timeout). Keep it `false`. |
-| `timeout_ms`, `reconnect_ms`, `step_timeout_ms` | Modbus timeout, reconnect delay, and timeout per drive state-machine step. |
+| `timeout_ms`, `reconnect_ms`, `step_timeout_ms` | Modbus timeout, reconnect delay, and timeout per drive state-machine step when the drive is enabled. |
+| `disable_timeout_ms` | IndraDrive only: how long disabling the drive waits for standstill, and then again for torque off (default 3000). Torque off is sent even if standstill is not reached. |
 
 ### Motion tuning (defaults apply if not set)
 
@@ -492,7 +493,7 @@ and the status topics are `oscillator_state` / `oscillator_message`.
 | `period` | `std_msgs/Float64` | reliable, depth 10 | to the bridge | Wave period [s] |
 | `start` | `std_msgs/Bool` | reliable, depth 10 | to the bridge | `true` starts a wave with the last height and period |
 | `stop` | `std_msgs/Bool` | reliable, depth 10 | to the bridge | `true` stops the wave |
-| `stop` (service) | `std_srvs/Trigger` | | to the bridge | Stops the wave and replies when it has stopped (below) |
+| `stop_wave` (service) | `std_srvs/Trigger` | | to the bridge | Stops the wave and replies when it has stopped (below) |
 | `heartbeat` | `std_msgs/Bool` | sensor data (best effort) | to the bridge | From the client, at least every `heartbeat_timeout` (1.0 s); the web server sends 10 Hz |
 | `wavemaker_state` | `std_msgs/String` | reliable, transient local, depth 1 | from the bridge | The state (below); on every change and again every 1 s |
 | `wavemaker_message` | `std_msgs/String` | reliable, transient local, depth 1 | from the bridge | What happened last, in words; published with each state |
@@ -527,7 +528,7 @@ How a wave ends (`wavemaker_message` with `idle`):
 | `Goal rejected by controller (see its log)` | The controller refused the goal (limits, busy, soft stop) |
 | `<reason>; stop not confirmed by controller, verify` | No result within 2 s of the stop, or the action is no longer available. The bridge gives up on the goal so a new start is possible; **check the paddle** |
 
-A stop during `starting` cancels the goal as soon as the controller accepts it. The `stop` service
+A stop during `starting` cancels the goal as soon as the controller accepts it. The `stop_wave` service
 replies `success: true` with the end message once the controller confirms, `success: false` when
 the stop is not confirmed, and `success: true`, "Nothing running" when no wave was running (it
 still cancels any goal on the action, e.g. from the terminal). Deactivating the bridge stops the

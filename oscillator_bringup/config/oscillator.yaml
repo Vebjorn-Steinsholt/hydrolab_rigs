@@ -56,6 +56,7 @@
     hold_velocity_rpm: 60.0          # 10 mm/s
     in_position_tol_deg: 0.1         # position tag units: 0.1 mm
     step_timeout_ms: 10000
+    disable_timeout_ms: 3000
     return_to_upright_max_velocity_mps: 0.02
     # No limit until the loaded tests show where the lag or the mechanics need one (decision 5);
     # until then only the drive's acceleration (20 m/s^2) and jerk (3 m/s^3) limit a goal.

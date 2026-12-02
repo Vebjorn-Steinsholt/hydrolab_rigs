@@ -107,10 +107,11 @@ public:
     declare_parameter<double>("drive_velocity_per_unit_per_s", 1.0 / 6.0);
     declare_parameter<double>("drive_m_per_unit", 1.0);
     declare_parameter<int>("drive_direction", 1);
-    if (get_parameter("drive_motion").as_string() == "linear") {
-      declare_parameter<double>("travel_minimum_m", 0.0);
-      declare_parameter<double>("travel_maximum_m", 1.0);
-    }
+
+    // Linear drives only; an angular drive takes its limits from min/max_position_deg.
+    // Declared always, so drive_motion can change before configure.
+    declare_parameter<double>("travel_minimum_m", 0.0);
+    declare_parameter<double>("travel_maximum_m", 1.0);
     declare_parameter<double>("actuator_lead_m_per_degree", 0.0);
     declare_parameter<double>("min_position_deg", -550.0);
     declare_parameter<double>("max_position_deg", 500.0);
@@ -189,7 +190,6 @@ public:
       return CallbackReturn::FAILURE;
     }
     wavemaker_type_ = get_parameter("wavemaker_type").as_string();
-    driver_address_ = get_parameter("driver_address").as_string();
     wavemaker_position_offset_ = get_parameter("upright_position_m").as_double();
     upright_is_minimum_ = get_parameter("upright_is_minimum").as_bool();
     water_depth_ = get_parameter("water_depth").as_double();
@@ -1405,7 +1405,6 @@ private:
 
   std::string rig_{"wavemaker"};
   std::string wavemaker_type_;
-  std::string driver_address_;
   double travel_minimum_{0.0};
   double travel_maximum_{0.0};
   double goal_position_minimum_{0.0};
@@ -1465,9 +1464,6 @@ private:
   std::thread execution_thread_;
   ActuatorFactory actuator_factory_;
   std::unique_ptr<rig_controller::Actuator> actuator_;
-
-  // std::unique_ptr<WavemakerDriver> driver_;
-  // rclcpp::TimerBase::SharedPtr command_timer_;
 };
 
 int main(int argc, char ** argv)

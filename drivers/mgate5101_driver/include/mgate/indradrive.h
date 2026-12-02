@@ -67,7 +67,8 @@ struct IndraDriveConfig {
     double max_velocity_rpm = 100.0;
     double in_position_tol_deg = 0.1;  // S-0-0057 position window
 
-    int step_timeout_ms = 10000;  // per state-machine step in enable()/disable()
+    int step_timeout_ms = 10000;  // per state-machine step in enable()
+    int disable_timeout_ms = 3000;  // each of the two waits in disable(): standstill, torque off
 };
 
 class IndraDrive {
@@ -101,6 +102,7 @@ public:
     // Drive Halt (stays powered, holds position).
     void halt();
     // Halt, wait for standstill, remove drive ON. Stays in operating mode.
+    // Each wait is bounded by disable_timeout_ms; torque off goes out even if standstill times out.
     bool disable();
     // Control word 0: drive off and back to parameter mode (as found at start).
     void shutdown();

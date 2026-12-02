@@ -1,244 +1,337 @@
-# Sketch: the remaining software items (TODO items 29, 30, 31, 32, 36)
-
-The previous sketch (controller and driver fixes, items 20, 21, 22, 24, 25) is done and in the
-git history (`git show ca87b35:sketch.md`).
+# Sketch: controller fixes (TODO items 29, 30, 31, 32, 36)
 
 **Status (2026-12-07):** section 1 (item 36) is done (fix in `bf0d19b`, gtest in `616cfa9`)
-and passed on the rig on 2026-12-03. Sections 2–4 (items 29–32) are coded on the branch
-`controller_fixes` (`4c45298`), not yet merged. Left (TODO B1): rebase onto `master` after TODO
-74, then section 5's rig check; then retire this sketch. The line numbers below are as of commit
-`05e2994` (2026-11-05) and are a few lines off on today's code, for example 607-608 is 611-612.
-Each change names the function or block it goes in, so find it by that. Item 56
-(log when soft stop messages resume) builds on section 1: see
+and passed on the rig on 2026-12-03. Sections 2–4 (items 29–32) are done on the branch
+`controller_fixes`, not yet merged: 29 with its gtest `StopGivesUpAfterDisableTimeout`, 30 with
+`TravelLimitsDeclaredForAngularDrive`, 31 with `test_bridge_node` on `stop_wave`, and 32's
+clean-up. Left (TODO B1), on the same branch: 56, 55 and 45 from
 [remaining_items_sketch.md](remaining_items_sketch.md).
+
+**How to read the code blocks.** Every block was copied from the files at commit `89ad9e4`
+(2026-12-02). It shows a few unchanged lines before and after the change, so you can find the
+place. Lines marked `// NEW` or `// CHANGED` (`# NEW` in yaml) are the ones to type; everything
+else is already there. A `// REMOVE` line is to be deleted. The line numbers are for `89ad9e4`.
+
+**Claude's part:** the tests, and the docs (section 6). Each section says what its test checks.
 
 ## Problem
 
-The open items in TODO.md that need code and no rig to start:
-
-- **36.** The controller logs `No Soft stop message received for over 200 ms; treating as
-  stopped` right after every activation that blocks (homing, enabling the drive), although the
-  soft stop publishes at 50 Hz. The TODO entry suspected the callback group.
 - **29.** `IndraDrive::disable()` waits up to `step_timeout_ms` (10 s) for standstill and again
   for torque off: up to 20 s inside `on_deactivate`, `on_cleanup`, `on_error` or `on_shutdown`.
-- **30.** `travel_minimum_m` / `travel_maximum_m` are declared only when `drive_motion` is
-  `linear` at construction.
+- **30.** The controller declares `travel_minimum_m` / `travel_maximum_m` only when `drive_motion`
+  is `linear` at construction. If `drive_motion` is set to `linear` after that, `on_configure`
+  throws `ParameterNotDeclaredException`.
 - **31.** The bridge's `height`, `period` and `stop` subscriptions use depth 10, not
-  `command_qos`; the `stop` topic and the `stop` service share a name.
+  `command_qos`. The `stop` topic and the `stop` service have the same name.
 - **32.** The unused `driver_address_` member, two commented-out members, and the placeholder
-  license in the `package.xml` files.
-
-Not in this sketch:
-- **43** is a probe measurement on the rig.
-- **19** waits for the drive scaling to be confirmed on a linear rig.
-- The planned features have their own steps in TODO.md.
-
-## Item 36: the cause, found 2026-11-05
-
-The soft stop subscription is not in its own callback group. `on_configure` builds
-`rclcpp::SubscriptionOptions options` with `options.callback_group = soft_stop_callback_group_`
-(`controller_node.cpp:607-608`), but the `create_subscription(...)` call (610-624) ends at the
-lambda's `});` and never passes `options`. So the subscription sits in the node's default
-callback group. The lifecycle `change_state` service is in the same group, and that group is
-mutually exclusive, so the subscription is not served while any transition callback runs. The
-fault timer that runs the liveness check (`fault_timer_`, also in the default group) runs first
-after the transition and finds the last message older than 200 ms.
-
-How it was found (the experiments are not committed):
-
-1. A minimal Jazzy lifecycle node with the subscription in its own group got every message
-   during a 2 s blocking `on_activate`, with 2, 4 or 20 executor threads.
-2. The real `ControllerNode` in the gtest, with transitions sent through `change_state` as the
-   lifecycle manager does and an actuator whose `start()` sleeps 2 s, logged the timeout every
-   time. A log line in the subscription callback showed no messages during the activation, and
-   the queued ones arriving right after.
-3. gdb during the activation showed one executor thread in `on_activate`, two waiting for the
-   executor's lock, and one idle in `rcl_wait` while messages arrived. So the subscription was not
-   in any group that could be taken from.
-4. Removing the action server, the action client, both services or the fault timer changed
-   nothing. Passing `options` to `create_subscription` stopped the log in 3 runs out of 3.
-
-This explains every observation in the TODO entry made during or right after a blocking
-activation: 2026-10-16, 10-22, 10-23, including `Soft stop connected` appearing only when the 21 s
-homing ended. Two observations are not explained by it:
-- 2026-10-26: the log came minutes after a failed activation.
-- 2026-11-05 09:32: the log came mid-session, followed 5 s later by `Soft stop triggered`.
-
-The default group can be busy at other times too: parameter services, the bond, `get_state`.
-Check both cases on the rig after the fix (section 5).
+  license in every `package.xml`.
 
 ## Decisions (2026-11-05)
 
-1. **36: pass `options`; keep the 200 ms timeout.** Do not change the timeout or skip the check:
-   the cause is the group, not the Pi's timing. The callback only touches atomics, so it is safe
-   in its own mutually exclusive group, concurrent with the fault timer.
-2. **29: a separate `disable_timeout_ms` for `disable()`, default 3000.** It is used for each of
+1. **29: a separate `disable_timeout_ms` for `disable()`, default 3000.** It applies to each of
    the two waits, so the worst case is 6 s instead of 20 s. That is less than `run.sh`'s
-   `sigterm_timeout:=20`, so a `systemctl stop` no longer races the escalation to SIGTERM.
-   `enable()` keeps `step_timeout_ms` (power-up and homing can take long). The 3 s default is
-   a guess: from 240 rpm the drive's own deceleration should stop it in well under a second.
-   Measure it on the rig (section 5). If the drive does not reach standstill in time, torque
-   off goes out anyway, as today.
-3. **30: always declare both.** For an angular drive they are declared and ignored (the limits
-   come from `min_position_deg` / `max_position_deg`). `play_dat`'s
-   cross-check asks for declared parameters only and `rig_limits` ignores `travel_*` for angular
-   drives, so it is not affected.
-4. **31: `command_qos` everywhere, and rename the service to `stop_wave`.** The QoS change is
-   for consistency only: `10` and `QoS(10).reliable()` are the same profile (keep last 10,
-   reliable, volatile). The service is used only from the terminal and `test_bridge_node`; the
-   web page publishes the `stop` topic. The rename breaks a terminal command, so it goes in the
-   README. There is no rename table for services.
-5. **32: remove the dead code; the license is your decision.** The `driver_address` parameter
-   stays declared in the constructor (line 92): `IndraDriveActuator` reads it
-   (`indradrive_actuator.cpp:62`). Every `package.xml` (seven) has a `TODO` license. Pick one
-   for all of them, e.g. `Apache-2.0` (the ROS default) or `Proprietary` if the code stays at
-   NTNU.
+   `sigterm_timeout:=20`. `enable()` keeps `step_timeout_ms`, because power-up and homing can take
+   long. The 3 s is a guess; the rig check (section 5) measures it. If the drive doesn't reach
+   standstill in time, torque off is sent anyway, as today.
+2. **30: always declare both.** An angular drive ignores them: its limits come from
+   `min_position_deg` / `max_position_deg`.
+3. **31: `command_qos` everywhere, and rename the service to `stop_wave`.** The QoS change doesn't
+   change behaviour (`10` and `QoS(10).reliable()` are the same profile). Only the terminal and
+   `test_bridge_node` use the service. The web page publishes the `stop` topic.
+4. **32: remove the dead code; you choose the license.** The `driver_address` parameter stays
+   declared, because `IndraDriveActuator` reads it.
 
-## Files
+## 1. Soft stop subscription in its own group (item 36): done
 
-| File | Where | Change | Section |
-|---|---|---|---|
-| `drivers/mgate5101_driver/include/mgate/indradrive.h` | `DriveConfig` (line 70) | `disable_timeout_ms = 3000` | 2 |
-| `drivers/mgate5101_driver/src/indradrive.cpp` | `IndraDrive::disable()` (264-275) | Use `disable_timeout_ms` | 2 |
-| `rig_controller/src/indradrive_actuator.cpp` | `declare_parameter_if_missing` (55); config (122-129); `stop()` (215-224) | Parameter, check, log of the duration | 2 |
-| `rig_controller/test/test_indradrive_actuator.cpp` | `FakeMGate` status word (213-217); after `HaltAfterStopDoesNothing` | `stuck` flag; `StopGivesUpAfterDisableTimeout` | 2 |
-| `wavemaker_bringup/config/wavemakers.yaml` | After `step_timeout_ms` (29) | `disable_timeout_ms: 3000` | 2 |
-| `rig_controller/src/controller_node.cpp` | Constructor (106-109) | Declare `travel_*` always | 3 |
-| `rig_controller/test/test_controller_node.cpp` | After `AngularDriveLimitsOverrideWavemakerMeterBounds` | `TravelLimitsDeclaredForAngularDrive` | 3 |
-| `rig_controller/src/bridge_node.cpp` | Subscriptions (92-100); `stop_service_` (107-108) | `command_qos`; `"stop_wave"` | 4 |
-| `rig_controller/test/test_bridge_node.cpp` | `stop_service` client (151) | `"stop_wave"` | 4 |
-| `rig_controller/src/controller_node.cpp` | `on_configure()` (188); members (1397, 1458-1459) | Remove `driver_address_` and the commented-out members | 4 |
-| `*/package.xml` (7 files) | Line 8 | `<license>` | 4 |
-| `README.md` | Driver parameters table (146); bridge table (743) and text (778); travel row (111) | `disable_timeout_ms`, `stop_wave`, travel note | 6 |
-| `TODO.md` | Items 29, 30, 31, 32, 36 | Remove | 6 |
-| `rpi/README.md` | *Rig test* (164) | Checks for 29 and 36 | 5 |
+The fix, `}, options);` in `on_configure()`, is in `bf0d19b`. The gtest
+`SoftStopServedDuringBlockingActivate` is in `616cfa9`. Left: the rig check.
 
-## 1. Soft stop subscription in its own group (item 36)
+## 2. A shorter timeout for `disable()` (item 29): done
 
-**Status (2026-12-02):** the fix is in (`bf0d19b`, `}, options);` in `on_configure()`), and so
-is the gtest `SoftStopServedDuringBlockingActivate` (`test_controller_node.cpp`, `616cfa9`):
-`FakeActuator::start_delay` of 1 s, transitions through `controller/change_state`, the default
-0.2 s timeout. It passes with the fix and failed 3 of 3 on a scratch build without it. All 55
-gtests pass. Left: the rig check (homework.md, rig step 2).
-
-
-## 2. A shorter timeout for `disable()` (item 29)
-
-**`indradrive.h`**, `DriveConfig`, after `step_timeout_ms` (line 70):
+**`drivers/mgate5101_driver/include/mgate/indradrive.h`**, `struct IndraDriveConfig`, line 70:
 
 ```cpp
+    double max_velocity_rpm = 100.0;
+    double in_position_tol_deg = 0.1;  // S-0-0057 position window
+
+    int step_timeout_ms = 10000;  // per state-machine step in enable()
     int disable_timeout_ms = 3000;  // each of the two waits in disable(): standstill, torque off
+};
+
+class IndraDrive {
 ```
 
-**`indradrive.cpp`**, `IndraDrive::disable()`: in both `wait_for(...)` calls (lines 269 and
-273), `cfg_.step_timeout_ms` becomes `cfg_.disable_timeout_ms`. The comment above the function
-gets: "Bounded by 2 x disable_timeout_ms; torque off goes out even if standstill times out."
+Two changes: the `step_timeout_ms` comment loses `/disable()` (it was
+`// per state-machine step in enable()/disable()`), and the `disable_timeout_ms` line is new.
+They have no markers because the line would be too long.
 
-**`indradrive_actuator.cpp`**:
-
-- After `declare_parameter_if_missing(node, "step_timeout_ms", 10000);` (line 55):
-  `declare_parameter_if_missing(node, "disable_timeout_ms", 3000);`
-- After `drive_config.step_timeout_ms = ...` (line 122):
-  `drive_config.disable_timeout_ms = node.get_parameter("disable_timeout_ms").as_int();`, and
-  add `drive_config.disable_timeout_ms <= 0` to the check below it.
-- `stop()` (215-224): time `indradrive_->disable()` with `std::chrono::steady_clock`. Log the
-  duration at info level ("Drive disabled in %.2f s"), and at warn level with `last_error()`
-  when `disable()` returns false. This is for the rig measurement in section 5. `stop()` has
-  no logger today: keep the `rclcpp::Logger` passed to `start()` in a member.
-
-**`wavemakers.yaml`**, ladertanken block, after `step_timeout_ms: 10000` (line 29):
-`disable_timeout_ms: 3000`.
-
-**Test**, in **`test_indradrive_actuator.cpp`**:
-
-- `FakeMGate`: add `std::atomic<bool> stuck{false};`. When it is set, the status word (built at
-  lines 213-217) keeps ready `AF` and clears standstill (bit 3), so neither wait in
-  `disable()` succeeds.
-- `StopGivesUpAfterDisableTimeout`, after `HaltAfterStopDoesNothing`:
-  1. Set `disable_timeout_ms` to 200.
-  2. Call `start()`, then set `fake.stuck`, then time `stop()`.
-  3. Expect it to return in under 1 s (two 200 ms waits, plus the poll interval and slack;
-     with `step_timeout_ms` it would take 20 s).
-  4. Expect the control word at the fake to be Operating mode only (torque off sent anyway).
-
-## 3. Travel limits always declared (item 30)
-
-**`controller_node.cpp`**, constructor, lines 106-109: drop the `if (... == "linear") { ... }`
-and keep the two declarations, with a comment:
+Same file, the comment above `disable()`, line 103:
 
 ```cpp
-    // Linear drives only; an angular drive takes its limits from min/max_position_deg.
-    // Declared always, so drive_motion can change before configure.
-    declare_parameter<double>("travel_minimum_m", 0.0);
-    declare_parameter<double>("travel_maximum_m", 1.0);
+    // Drive Halt (stays powered, holds position).
+    void halt();
+    // Halt, wait for standstill, remove drive ON. Stays in operating mode.
+    // Each wait is bounded by disable_timeout_ms; torque off goes out even if standstill times out.   // NEW
+    bool disable();
+    // Control word 0: drive off and back to parameter mode (as found at start).
+    void shutdown();
 ```
 
-`on_configure()` reads them only in the linear branch (lines 226-227), so nothing else changes.
+**`drivers/mgate5101_driver/src/indradrive.cpp`**, `IndraDrive::disable()`, line 275. Two
+`cfg_.step_timeout_ms` become `cfg_.disable_timeout_ms`:
 
-**Test**, in **`test_controller_node.cpp`**, after
-`AngularDriveLimitsOverrideWavemakerMeterBounds`: `TravelLimitsDeclaredForAngularDrive`.
-1. Build a node with `angular_node_options()`.
-2. Expect `has_parameter("travel_minimum_m")` and `has_parameter("travel_maximum_m")`.
-3. Set `drive_motion` to `linear`, `travel_minimum_m` 0.2 and `travel_maximum_m` 0.3 with
-   `set_parameter`.
-4. Configure. Expect `PRIMARY_STATE_INACTIVE`; today `on_configure` throws
-   `ParameterNotDeclaredException`.
+```cpp
+bool IndraDrive::disable() {
+    using namespace indra_cw;
+    bool ok = true;
+    if (enabled_.load() && drv_.online()) {
+        set_control(kOperatingMode | kDriveOn);  // Drive Halt: decelerate and hold
+        ok = wait_for("standstill", cfg_.disable_timeout_ms, standstill, false);   // CHANGED
+    }
+    enabled_.store(false);
+    set_control(kOperatingMode);  // torque off
+    if (drv_.online()) ok = wait_for("torque off", cfg_.disable_timeout_ms, without_torque, false) && ok;   // CHANGED
+    return ok;
+}
+```
 
-## 4. Bridge interface and clean-up (items 31, 32)
+**`rig_controller/src/indradrive_actuator.cpp`**, the parameter declarations, line 55:
 
-**`bridge_node.cpp`**:
+```cpp
+  declare_parameter_if_missing(node, "hold_velocity_rpm", 10.0);
+  declare_parameter_if_missing(node, "in_position_tol_deg", 0.1);
+  declare_parameter_if_missing(node, "step_timeout_ms", 10000);
+  declare_parameter_if_missing(node, "disable_timeout_ms", 3000);   // NEW
+  declare_parameter_if_missing(node, "drive_motion", std::string("linear"));
+  declare_parameter_if_missing(node, "actuator_lead_m_per_degree", 0.0);
+```
 
-- Lines 92-100: in the `height`, `period` and `stop` subscriptions, the `10` becomes
-  `command_qos` (declared at line 81). This doesn't change behaviour.
-- Line 108: the service name `"stop"` becomes `"stop_wave"`. The comment above the service:
-  "Topic `stop` from the web page; service `stop_wave` from the terminal."
+Same file, where `drive_config` is filled, line 127. One new line, and one more condition in the
+check:
 
-**`test_bridge_node.cpp`**, line 151: `create_client<std_srvs::srv::Trigger>("stop_wave")`.
+```cpp
+  drive_config.max_velocity_rpm = node.get_parameter("max_velocity_rpm").as_double();
+  drive_config.in_position_tol_deg = node.get_parameter("in_position_tol_deg").as_double();
+  drive_config.step_timeout_ms = node.get_parameter("step_timeout_ms").as_int();
+  drive_config.disable_timeout_ms = node.get_parameter("disable_timeout_ms").as_int();   // NEW
 
-**`controller_node.cpp`**:
+  if (drive_config.min_position >= drive_config.max_position ||
+    drive_config.max_velocity_rpm <= 0.0 || drive_config.in_position_tol_deg < 0.0 ||
+    drive_config.step_timeout_ms <= 0 || drive_config.disable_timeout_ms <= 0)   // CHANGED
+  {
+    throw std::invalid_argument("invalid IndraDrive limits or timeout");
+  }
+  hold_velocity_rpm_ = node.get_parameter("hold_velocity_rpm").as_double();
+```
 
-- Remove `driver_address_ = get_parameter("driver_address").as_string();` (line 188) and the
-  member `std::string driver_address_;` (line 1397). Keep `declare_parameter<std::string>("driver_address", "")`
-  (line 92).
-- Remove the two commented-out members at the end of `ControllerNode` (lines 1458-1459,
-  `// std::unique_ptr<WavemakerDriver> driver_;` and `// rclcpp::TimerBase::SharedPtr command_timer_;`)
-  and the blank line before them.
+Same file, `IndraDriveActuator::stop()`, line 224. It times `disable()` and logs how long it
+took, for the rig check in section 5. `logger_` is the member that `start()` already sets (line
+158), and `<chrono>` is already included.
 
-**`package.xml`**, line 8 in all seven: `rig_controller`, `rig_interfaces`, `rig_web`,
-`wavemaker_bringup`, `oscillator_bringup`, `drivers/mgate5101_driver`,
-`drivers/linmot_serial_driver`. Use the license you choose (decision 5). If it is
-`Apache-2.0`, also add a `LICENSE` file at the repository root.
+```cpp
+void IndraDriveActuator::stop()
+{
+  has_target_ = false;
+  if (indradrive_) {
+    indradrive_->disable();                                                    // REMOVE
+    const auto disable_start = std::chrono::steady_clock::now();              // NEW
+    const bool disabled = indradrive_->disable();                             // NEW
+    const double disable_duration_s = std::chrono::duration<double>(          // NEW
+      std::chrono::steady_clock::now() - disable_start).count();              // NEW
+    if (disabled) {                                                           // NEW
+      RCLCPP_INFO(logger_, "Drive disabled in %.2f s", disable_duration_s);   // NEW
+    } else {                                                                  // NEW
+      RCLCPP_WARN(                                                            // NEW
+        logger_, "Drive disable did not complete in %.2f s: %s",              // NEW
+        disable_duration_s, indradrive_->last_error().c_str());               // NEW
+    }                                                                         // NEW
+  }
+  if (mgate_driver_) {
+    mgate_driver_->stop();
+  }
+}
+
+bool IndraDriveActuator::write_setpoint(const ActuatorSetpoint & setpoint)
+```
+
+**`wavemaker_bringup/config/wavemakers.yaml`**, the ladertanken block, line 29:
+
+```yaml
+    min_position_deg: -275.0
+    max_position_deg: 275.0
+    in_position_tol_deg: 0.1
+    step_timeout_ms: 10000
+    disable_timeout_ms: 3000         # NEW  each wait in disable(); measure on the rig (controller_fixes_sketch section 5)
+    # The code's defaults, written out (2026-11-12) so every limit is visible here.
+    max_goal_acceleration_mps2: 0.0   # 0 = no limit: only the drive's own acceleration limits a goal
+```
+
+**`oscillator_bringup/config/oscillator.yaml`**, the `/oscillators/vertical/controller` block
+(the IndraDrive), line 58:
+
+```yaml
+    hold_velocity_rpm: 60.0          # 10 mm/s
+    in_position_tol_deg: 0.1         # position tag units: 0.1 mm
+    step_timeout_ms: 10000
+    disable_timeout_ms: 3000         # NEW  each wait in disable()
+    return_to_upright_max_velocity_mps: 0.02
+```
+
+The sloshing oscillator (LinMot, line 25) is not affected: `disable_timeout_ms` is for the
+IndraDrive only.
+
+**Test (Claude):** in `test_indradrive_actuator.cpp`, a `stuck` flag on `FakeMGate` that keeps the
+status word at ready `AF` without standstill, and a test `StopGivesUpAfterDisableTimeout` after
+`HaltAfterStopDoesNothing`. With `disable_timeout_ms` 200, `stop()` returns in under 1 s
+(it would take 20 s with `step_timeout_ms`), and torque off is sent anyway.
+
+## 3. Travel limits always declared (item 30): done
+
+**`rig_controller/src/controller_node.cpp`**, constructor, line 110. Remove the `if`, keep the
+two declarations:
+
+```cpp
+    declare_parameter<std::string>("drive_motion", "linear");
+    declare_parameter<double>("drive_velocity_per_unit_per_s", 1.0 / 6.0);
+    declare_parameter<double>("drive_m_per_unit", 1.0);
+    declare_parameter<int>("drive_direction", 1);
+    if (get_parameter("drive_motion").as_string() == "linear") {   // REMOVE
+      declare_parameter<double>("travel_minimum_m", 0.0);          // REMOVE
+      declare_parameter<double>("travel_maximum_m", 1.0);          // REMOVE
+    }                                                              // REMOVE
+    // Linear drives only; an angular drive takes its limits from min/max_position_deg.   // NEW
+    // Declared always, so drive_motion can change before configure.                      // NEW
+    declare_parameter<double>("travel_minimum_m", 0.0);                                   // NEW
+    declare_parameter<double>("travel_maximum_m", 1.0);                                   // NEW
+    declare_parameter<double>("actuator_lead_m_per_degree", 0.0);
+    declare_parameter<double>("min_position_deg", -550.0);
+    declare_parameter<double>("max_position_deg", 500.0);
+```
+
+`on_configure()` reads them only in the linear branch (line 230), so nothing else changes.
+
+**Test (Claude):** `TravelLimitsDeclaredForAngularDrive` after
+`AngularDriveLimitsOverrideWavemakerMeterBounds` in `test_controller_node.cpp`. An angular node
+has both parameters. After switching it to `linear` with travel 0.2–0.3 m, it configures to
+`inactive`; today that throws.
+
+## 4. Bridge interface and clean-up (items 31, 32): done
+
+**`rig_controller/src/bridge_node.cpp`**, the subscriptions and the service, lines 92–108.
+`command_qos` is declared at line 81 (`const auto command_qos = rclcpp::QoS(10).reliable();`).
+
+```cpp
+    watch_timer_ = create_wall_timer(std::chrono::milliseconds(100), [this]() {watch();});
+
+    height_subscription_ = create_subscription<std_msgs::msg::Float64>(
+      "height", command_qos,                                                      // CHANGED: 10 -> command_qos
+      std::bind(&BridgeNode::height_callback, this, std::placeholders::_1));
+    period_subscription_ = create_subscription<std_msgs::msg::Float64>(
+      "period", command_qos,                                                      // CHANGED
+      std::bind(&BridgeNode::period_callback, this, std::placeholders::_1));
+    stop_subscription_ = create_subscription<std_msgs::msg::Bool>(
+      "stop", command_qos,                                                        // CHANGED
+      std::bind(&BridgeNode::stop_callback, this, std::placeholders::_1));
+    start_subscription_ = create_subscription<std_msgs::msg::Bool>(
+      "start", command_qos, [this](std_msgs::msg::Bool::ConstSharedPtr msg) {
+        if (msg->data) {
+          start();
+        }
+      });
+    // Topic `stop` from the web page; service `stop_wave` from the terminal.     // NEW
+    stop_service_ = create_service<std_srvs::srv::Trigger>(
+      "stop_wave",                                                                // CHANGED: "stop" -> "stop_wave"
+      [this](
+        std::shared_ptr<rclcpp::Service<std_srvs::srv::Trigger>> service,
+        std::shared_ptr<rmw_request_id_t> request_id,
+```
+
+**`rig_controller/src/controller_node.cpp`**, `on_configure()`, line 192:
+
+```cpp
+    wavemaker_type_ = get_parameter("wavemaker_type").as_string();
+    driver_address_ = get_parameter("driver_address").as_string();   // REMOVE
+    wavemaker_position_offset_ = get_parameter("upright_position_m").as_double();
+    upright_is_minimum_ = get_parameter("upright_is_minimum").as_bool();
+```
+
+Same file, the members, line 1408:
+
+```cpp
+  std::string rig_{"wavemaker"};
+  std::string wavemaker_type_;
+  std::string driver_address_;   // REMOVE
+  double travel_minimum_{0.0};
+  double travel_maximum_{0.0};
+```
+
+Same file, the end of `ControllerNode`, line 1466. Remove the blank line and the two
+commented-out members:
+
+```cpp
+  ActuatorFactory actuator_factory_;
+  std::unique_ptr<rig_controller::Actuator> actuator_;
+                                                          // REMOVE (the blank line)
+  // std::unique_ptr<WavemakerDriver> driver_;            // REMOVE
+  // rclcpp::TimerBase::SharedPtr command_timer_;         // REMOVE
+};
+
+int main(int argc, char ** argv)
+```
+
+Keep `declare_parameter<std::string>("driver_address", "");` in the constructor (line 93):
+`IndraDriveActuator` reads it.
+
+**`package.xml`, line 8, in all nine:** `rig_controller`, `rig_interfaces`, `rig_web`,
+`wavemaker_bringup`, `oscillator_bringup`, `wave_probe`, `wave_probe_interfaces`,
+`drivers/mgate5101_driver`, `drivers/linmot_serial_driver`. For example `rig_controller/package.xml`:
+
+```xml
+  <version>0.0.0</version>
+  <description>Lifecycle controller for the lab rigs: wavemakers, and the LinMot oscillator.</description>
+  <maintainer email="vebjorn.steinsholt@ntnu.no">hydrolab-linux</maintainer>
+  <license>TODO: License declaration</license>   <!-- REMOVE -->
+  <license>Apache-2.0</license>                  <!-- NEW: or the license you choose -->
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+```
+
+Some say `<license>TODO</license>`; replace that line the same way. `Apache-2.0` (recommended
+2026-12-02): the repository is already public on GitHub, and without a license nobody may use
+the code. It is the ROS default and has a patent grant. Claude adds the `LICENSE` file (the
+Apache-2.0 text) and a `NOTICE` with `Copyright 2026 NTNU` at the repository root.
+
+**Test (Claude):** `test_bridge_node.cpp` line 151, the client becomes
+`create_client<std_srvs::srv::Trigger>("stop_wave")`.
 
 ## 5. Rig check (ladertanken, after merging)
 
-Added to `rpi/README.md`, *Rig test*:
+Claude adds this to `rpi/README.md`, *Rig test*:
 
-1. **36.** Start the service. The journal has `Soft stop connected` during the activation, and
+1. **36.** Start the service. The journal shows `Soft stop connected` during the activation, and
    no `No Soft stop message received` after `Managed nodes are active`. Stop and start twice
    more.
 2. **36, idle.** Leave the page open without motion for 30 min. Note any
    `No Soft stop message received` with its time, and whether `soft_stop` logged anything around
-   it (the 2026-11-05 09:32 case).
+   it (the 2026-11-05 09:32 case). With 56, the journal also gives the gap's length.
 3. **29.** Start the fastest lab wave (1/15 at 1.3 s, 17.1 cm, about 170 rpm), then
    `systemctl stop` mid-wave. The journal's `Drive disabled in N s` gives the standstill time
    from full speed. If it is above 2 s, raise `disable_timeout_ms` to 2 × the measured value.
 4. **31.** `ros2 service call $NS/stop_wave std_srvs/srv/Trigger` stops a running wave; Stop on
    the page still works.
+5. **55.** The `Drive status` line on the vertical oscillator says `mm` and `10 mm/min`.
 
-## 6. Documentation
+## 6. Documentation (Claude)
 
-- **`README.md`:**
-  - Driver parameters, line 146: add a row: `disable_timeout_ms` (3000), "timeout for each of
-    the two waits when the drive is switched off (standstill, torque off); bounds every
-    transition that leaves active".
-  - Line 111, travel row: add "Declared for every drive; ignored for an angular drive."
-  - Bridge table, line 743, and the text at line 778: `stop` (service) becomes `stop_wave`.
-- **`TODO.md`:** remove items 29, 30, 31, 32 and 36.
+- `LAB_PERSONNEL.md`: a `disable_timeout_ms` row in the driver parameters table (line 120); "Declared
+  for every drive; ignored for an angular drive" in the travel row (line 84); `stop` (service)
+  becomes `stop_wave` in the bridge table (line 437) and the text (line 472).
+- `TODO.md`: remove 29, 30, 31, 32 and 36 (36 after its rig check).
 
 ## Out of scope
 
-- 43 (probe measurement) and 19 (linear drives).
-- The LinMot's `disable()`: it has its own `step_timeout_ms` of 2000 and was not part of item 29.
-- Moving the fault timer out of the default group. After the fix it delays only the liveness
+- The LinMot's `disable()`: it has its own `step_timeout_ms` of 2000.
+- Moving the fault timer out of the default group. After 36's fix it only delays the liveness
   check and the fault handling until a transition ends. Revisit if the rig check shows a fault
   handled late.
+- Item 36's investigation (how the cause was found): `git show 89ad9e4:controller_fixes_sketch.md`.

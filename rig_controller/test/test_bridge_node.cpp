@@ -148,7 +148,7 @@ public:
     stop = node->create_publisher<std_msgs::msg::Bool>("stop", 10);
     heartbeat = node->create_publisher<std_msgs::msg::Bool>(
       "heartbeat", rclcpp::SensorDataQoS());
-    stop_service = node->create_client<std_srvs::srv::Trigger>("stop");
+    stop_service = node->create_client<std_srvs::srv::Trigger>("stop_wave");
     change_state = node->create_client<lifecycle_msgs::srv::ChangeState>("bridge/change_state");
     const auto status_qos = rclcpp::QoS(10).reliable().transient_local();
     state_subscription = node->create_subscription<std_msgs::msg::String>(

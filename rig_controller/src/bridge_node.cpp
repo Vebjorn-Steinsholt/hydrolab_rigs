@@ -90,13 +90,13 @@ public:
     watch_timer_ = create_wall_timer(std::chrono::milliseconds(100), [this]() {watch();});
 
     height_subscription_ = create_subscription<std_msgs::msg::Float64>(
-      "height", 10,
+      "height", command_qos,
       std::bind(&BridgeNode::height_callback, this, std::placeholders::_1));
     period_subscription_ = create_subscription<std_msgs::msg::Float64>(
-      "period", 10,
+      "period", command_qos,
       std::bind(&BridgeNode::period_callback, this, std::placeholders::_1));
     stop_subscription_ = create_subscription<std_msgs::msg::Bool>(
-      "stop", 10,
+      "stop", command_qos,
       std::bind(&BridgeNode::stop_callback, this, std::placeholders::_1));
     start_subscription_ = create_subscription<std_msgs::msg::Bool>(
       "start", command_qos, [this](std_msgs::msg::Bool::ConstSharedPtr msg) {
@@ -104,8 +104,9 @@ public:
           start();
         }
       });
+    // Topic `stop` from the web page; service `stop_wave` from the terminal.
     stop_service_ = create_service<std_srvs::srv::Trigger>(
-      "stop",
+      "stop_wave",
       [this](
         std::shared_ptr<rclcpp::Service<std_srvs::srv::Trigger>> service,
         std::shared_ptr<rmw_request_id_t> request_id,

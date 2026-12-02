@@ -1043,6 +1043,26 @@ TEST_F(ControllerNodeTest, AngularDriveLimitsOverrideWavemakerMeterBounds)
   EXPECT_EQ(result_future.get().code, rclcpp_action::ResultCode::SUCCEEDED);
 }
 
+// Item 30: the travel limits are declared for an angular drive too, so switching drive_motion
+// to linear before configure works (it threw ParameterNotDeclaredException).
+TEST_F(ControllerNodeTest, TravelLimitsDeclaredForAngularDrive)
+{
+  auto factory = [](rclcpp_lifecycle::LifecycleNode &) {
+      return std::make_unique<FakeActuator>();
+    };
+  auto node = std::make_shared<ControllerNode>(
+    angular_node_options("/travel_declared_test"), factory);
+  ASSERT_TRUE(node->has_parameter("travel_minimum_m"));
+  ASSERT_TRUE(node->has_parameter("travel_maximum_m"));
+  EXPECT_DOUBLE_EQ(node->get_parameter("travel_minimum_m").as_double(), 0.2);
+  EXPECT_DOUBLE_EQ(node->get_parameter("travel_maximum_m").as_double(), 0.3);
+
+  ASSERT_TRUE(node->set_parameter(rclcpp::Parameter("drive_motion", "linear")).successful);
+  EXPECT_EQ(
+    node->trigger_transition(lifecycle_msgs::msg::Transition::TRANSITION_CONFIGURE).id(),
+    lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
+}
+
 TEST_F(ControllerNodeTest, ReturnToUprightRejectedWhileInactive)
 {
   ReturnToUprightRig rig;
