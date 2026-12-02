@@ -89,16 +89,16 @@ or block each change goes in; line numbers are hints with their commit.
 - [ ] **55. Units in the `Drive status` line.** (`drivers/mgate5101_driver/src/indradrive.cpp` `describe()`, `rig_controller/src/indradrive_actuator.cpp`)
   `describe()` hard-codes `deg` and `rpm`; on the vertical oscillator the values are mm and 10 mm/min (drive direction). Decided 2026-11-12: the actuator, which knows `drive_motion`, passes the unit labels to `describe()` (the sketch puts them in `IndraDriveConfig`, so `describe()`'s signature stays). Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
 
-- [ ] **29. `IndraDrive::disable()` can block a lifecycle callback for up to 20 s.** (`drivers/mgate5101_driver/src/indradrive.cpp`)
+- [x] **29. `IndraDrive::disable()` can block a lifecycle callback for up to 20 s.** Done 2026-12-02 (uncommitted, branch `controller_fixes`): `disable_timeout_ms` 3000, `Drive disabled in N s` logged, gtest `StopGivesUpAfterDisableTimeout`. Left: the rig check (controller_fixes_sketch section 5, step 3). (`drivers/mgate5101_driver/src/indradrive.cpp`)
   Accept, or use a shorter timeout for `disable()`. Decided 2026-11-05: a separate `disable_timeout_ms`, default 3000. Sketch: [controller_fixes_sketch.md](controller_fixes_sketch.md), section 2.
 
-- [ ] **30. `travel_minimum_m` / `travel_maximum_m` are declared only for linear drives at construction.** (`controller_node.cpp`)
+- [x] **30. `travel_minimum_m` / `travel_maximum_m` are declared only for linear drives at construction.** Done 2026-12-02 (uncommitted): always declared; gtest `TravelLimitsDeclaredForAngularDrive`. (`controller_node.cpp`)
   Always declare both. `IndraDriveActuator` now declares them whenever missing (2026-11-09); the controller still declares them only when `drive_motion` is linear. Sketch: [controller_fixes_sketch.md](controller_fixes_sketch.md), section 3.
 
-- [ ] **31. Bridge interface details.** (`bridge_node.cpp`)
+- [x] **31. Bridge interface details.** Done 2026-12-02 (uncommitted): `command_qos` on all four topics; the service is now `stop_wave`. Left: the rig check (controller_fixes_sketch section 5, step 4). (`bridge_node.cpp`)
   `height`, `period` and `stop` use depth 10 instead of `command_qos`; the `stop` topic and `stop` service share a name (consider renaming the service, e.g. `stop_wave`). Sketch: [controller_fixes_sketch.md](controller_fixes_sketch.md), section 4.
 
-- [ ] **32. Clean-up.**
+- [x] **32. Clean-up.** Done 2026-12-02 (uncommitted): `driver_address_` and the commented-out members removed.
   Remove the unused `driver_address_` member and the commented-out members at the end of `ControllerNode`. License done 2026-12-02: Apache-2.0 in all nine `package.xml`, `LICENSE` and `NOTICE` (NTNU) at the root. (Formatting and CMake lint fixed 2026-10-07.) Sketch: [controller_fixes_sketch.md](controller_fixes_sketch.md), section 4.
 
 - [ ] **45. A drive fault logs a burst of lifecycle errors.** (`controller_node.cpp`, the lifecycle manager in `wavemakers.launch.py` / `oscillator.launch.py`; rig)

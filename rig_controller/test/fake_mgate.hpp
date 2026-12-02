@@ -101,6 +101,14 @@ public:
     frozen_ = true;
   }
 
+  // From now on the status word reads ready AF without standstill, whatever the control word:
+  // a drive that never stops, so both waits in IndraDrive::disable() time out.
+  void stick()
+  {
+    std::lock_guard<std::mutex> lk(mtx_);
+    stuck_ = true;
+  }
+
   std::uint16_t control_word() const
   {
     std::lock_guard<std::mutex> lk(mtx_);
@@ -212,7 +220,9 @@ private:
   {
     const std::uint16_t cw = out(0);
     std::uint16_t sw = (1u << 3) | (1u << 4);  // standstill, target reached
-    if (cw & kOperatingMode) {
+    if (stuck_) {
+      sw = 0x0002 | 0xC000;                            // operating mode, AF, moving
+    } else if (cw & kOperatingMode) {
       sw |= 0x0002;                                    // operating mode
       sw |= (cw & kDriveOn) ? 0xC000 : 0x8000;         // AF : Ab
     } else {
@@ -386,6 +396,7 @@ private:
   std::vector<std::uint16_t> outputs_;  // the other slave's registers, then the drive's
   double position_deg_{0.0};
   bool frozen_{false};
+  bool stuck_{false};
   int input_reads_{0};
   int other_slave_writes_{0};
   Request delay_request_{Request::Write};

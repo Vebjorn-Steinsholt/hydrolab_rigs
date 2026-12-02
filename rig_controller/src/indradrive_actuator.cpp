@@ -53,6 +53,7 @@ IndraDriveActuator::IndraDriveActuator(rclcpp_lifecycle::LifecycleNode & node)
   declare_parameter_if_missing(node, "hold_velocity_rpm", 10.0);
   declare_parameter_if_missing(node, "in_position_tol_deg", 0.1);
   declare_parameter_if_missing(node, "step_timeout_ms", 10000);
+  declare_parameter_if_missing(node, "disable_timeout_ms", 3000);
   declare_parameter_if_missing(node, "drive_motion", std::string("linear"));
   declare_parameter_if_missing(node, "actuator_lead_m_per_degree", 0.0);
   declare_parameter_if_missing(node, "drive_m_per_unit", 1.0);
@@ -127,10 +128,11 @@ IndraDriveActuator::IndraDriveActuator(rclcpp_lifecycle::LifecycleNode & node)
   drive_config.max_velocity_rpm = node.get_parameter("max_velocity_rpm").as_double();
   drive_config.in_position_tol_deg = node.get_parameter("in_position_tol_deg").as_double();
   drive_config.step_timeout_ms = node.get_parameter("step_timeout_ms").as_int();
+  drive_config.disable_timeout_ms = node.get_parameter("disable_timeout_ms").as_int();
 
   if (drive_config.min_position >= drive_config.max_position ||
     drive_config.max_velocity_rpm <= 0.0 || drive_config.in_position_tol_deg < 0.0 ||
-    drive_config.step_timeout_ms <= 0)
+    drive_config.step_timeout_ms <= 0 || drive_config.disable_timeout_ms <= 0)
   {
     throw std::invalid_argument("invalid IndraDrive limits or timeout");
   }
@@ -225,7 +227,17 @@ void IndraDriveActuator::stop()
 {
   has_target_ = false;
   if (indradrive_) {
-    indradrive_->disable();
+    const auto disable_start = std::chrono::steady_clock::now();
+    const bool disabled = indradrive_->disable();
+    const double disabled_duration_s = std::chrono::duration<double>(
+      std::chrono::steady_clock::now() - disable_start).count();
+    if (disabled) {
+      RCLCPP_INFO(logger_, "Drive disabled in %.2f s", disabled_duration_s);
+    } else {
+      RCLCPP_WARN(
+        logger_, "Drive disable did not complete in %.2f s: %s",
+        disabled_duration_s, indradrive_->last_error().c_str());
+    }
   }
   if (mgate_driver_) {
     mgate_driver_->stop();

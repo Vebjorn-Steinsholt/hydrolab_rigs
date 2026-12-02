@@ -352,7 +352,8 @@ def goal_time_s(run: Run, previous: Run | None, t0_s: float | None, now_s: float
 
 
 def return_to_upright(node) -> tuple[int, str]:
-    """Call the controller's return_to_upright service once; return (exit code, what happened).
+    """
+    Call the controller's return_to_upright service once; return (exit code, what happened).
 
     0 on success, 3 otherwise (logged).
     """

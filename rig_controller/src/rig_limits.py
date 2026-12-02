@@ -132,6 +132,7 @@ def compare(expected: RigLimits, actual: RigLimits) -> list[str]:
         lines.append(f'max_acceleration_mps2: {expected.source} {e}, {actual.source} {a}')
     return lines
 
+
 def source_commit() -> str:
     """Return the repository's commit, '-dirty' for local changes; 'unknown' without git."""
     here = os.path.dirname(os.path.realpath(__file__))
