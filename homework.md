@@ -85,6 +85,8 @@ playing it.
 
 ## On the rig, 2026-12-03, in order
 
+The full plan, with commands and blanks for the results: [rig_test_2026-12-03.md](rig_test_2026-12-03.md).
+
 1. **Calibrate WP1** on its 1-cm holes, still water, at least 5 holes. If the m/V differs from
    0.0244 by more than 1 %, set the new value in catman and note it. This is the first repeat
    of the calibration: note the slope either way, it shows how stable WP1 is between days.
