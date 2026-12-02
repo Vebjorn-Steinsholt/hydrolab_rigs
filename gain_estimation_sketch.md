@@ -3,7 +3,7 @@
 What to code so the wavemaker's transfer gain is estimated from all the runs it plays, not just
 from occasional calibrations, and why. This is a long-term plan. Stage 0 works with what exists
 today. Stage 1 needs a wave probe that publishes on a ROS topic:
-[ultrasonic_probe_sketch.md](ultrasonic_probe_sketch.md).
+[wave_probe_sketch.md](wave_probe_sketch.md).
 
 **Status (2026-11-18): not started.** None of the changes below are in the code. The run's
 `.txt` already records depth, kind and probe distance, as free text (change 1). Builds on
@@ -212,10 +212,10 @@ print the same table.
    - **File goals (irregular):** at the end of the clean window, the node calls
      `transfer_function.frf` on the setpoint and η, resampled onto one time base.
 
-   **The probe** is the HC-SR04 on the RPi4 ([ultrasonic_probe_sketch.md](ultrasonic_probe_sketch.md)).
+   **The probe** is the HC-SR04 on the RPi4 ([wave_probe_sketch.md](wave_probe_sketch.md)).
    Before each goal the node calls `/wavemakers/<pi>/zero_measurement` with `duration` =
-   `STILL_S`, then reads η from `/wavemakers/<pi>/surface_elevation` (the probe sketch's decision
-   7; [wave_probe_node_sketch.md](wave_probe_node_sketch.md), decision 9). A refused zero
+   `STILL_S`, then reads η from `/wavemakers/<pi>/surface_elevation` (the node's zero service,
+   in the code). A refused zero
    (water not still, or too many dropouts) rejects the goal, as `check_still` does.
 
    **Clocks.** The probe's stamps come from the RPi4, kept to the RPi5 by chrony (the probe
@@ -288,8 +288,8 @@ print the same table.
 
 ## Open
 
-- Whether the HC-SR04 passes the probe sketch's check 3 against WP1. If not, its fallback is
-  the probe amplifier's ±10 V output through an ADC.
+- The HC-SR04 passed its check against WP1 at 1.0–1.8 s (2026-12-01); below 1.0 s and above
+  1/40 it reads low (wave_probe_sketch.md, item 5): use WP1 there, or its fallback.
 - `beach_distance_m`: from the drawings, or from the 21 s arrival at 1.5 s.
 - Knot spacing and λ: start at 0.1 Hz and 0.97, and revisit after stage 0 on real data.
 - Whether the yaml table should later be generated from the model, as the model's values at the

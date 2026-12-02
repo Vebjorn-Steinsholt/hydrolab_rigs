@@ -497,8 +497,9 @@ def test_source_commit_of_an_installed_copy(tmp_path, monkeypatch):
     """Installed, the repository is found through source_dir.txt; without it, 'unknown'."""
     installed = tmp_path / 'lib' / 'rig_controller'
     installed.mkdir(parents=True)
-    # source_commit lives in motion_files (T7 step 1), installed next to generate_waves.
-    monkeypatch.setattr(gw.motion_files, '__file__', str(installed / 'motion_files.py'))
-    assert gw.source_commit() == 'unknown'
+    # source_commit lives in rig_limits (moved from motion_files 2026-12-01), installed next to
+    # generate_waves.
+    monkeypatch.setattr(gw.rig_limits, '__file__', str(installed / 'rig_limits.py'))
+    assert gw.rig_limits.source_commit() == 'unknown'
     (installed / 'source_dir.txt').write_text(str(SRC.parent) + '\n')
-    assert re.fullmatch(r'[0-9a-f]{7,40}(-dirty)?', gw.source_commit())
+    assert re.fullmatch(r'[0-9a-f]{7,40}(-dirty)?', gw.rig_limits.source_commit())

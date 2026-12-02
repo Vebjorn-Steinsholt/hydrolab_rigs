@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Runs the Python tests before every push (TODO 58). Skip once with: git push --no-verify
+# Enable once per clone with: git config core.hooksPath .githooks
+set -e
+cd "$(git rev-parse --show-toplevel)"
+# Always source the workspace: rig_interfaces and wave_probe_interfaces come from it. A check
+# like "python3 -c 'import rig_interfaces'" passes without it, because from the repo root the
+# source folder rig_interfaces/ imports as an empty namespace package.
+source "$HOME/ros_ws/install/setup.bash"
+echo "pre-push: running the Python tests (git push --no-verify skips them)"
+python3 -m pytest -q -p no:cacheprovider rig_controller/test rig_web/test wave_probe/test

@@ -519,10 +519,24 @@ at several times it. The register layout in the tool matches ladertanken.
 
 ## Tests
 
+**Before every push** the Python tests of `rig_controller`, `rig_web` and `wave_probe` run by
+themselves (`.githooks/pre-push`, about 1 min; a failure stops the push). Enable the hook once
+per clone:
+
+```bash
+cd ~/ros_ws/src/hydrolab_rigs
+git config core.hooksPath .githooks
+```
+
+`git push --no-verify` skips it once. The hook always sources `~/ros_ws/install/setup.bash`,
+so the workspace must be built.
+
+**Everything** (gtests, Python tests and linters), before a rig session:
+
 ```bash
 cd ~/ros_ws
-colcon build --packages-select mgate5101_driver rig_controller
-colcon test --packages-select mgate5101_driver rig_controller
+colcon build --packages-select mgate5101_driver rig_controller rig_web wave_probe
+colcon test --packages-select mgate5101_driver rig_controller rig_web wave_probe
 colcon test-result --verbose
 ```
 

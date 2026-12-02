@@ -43,7 +43,6 @@ import shlex
 from typing import TypeVar
 
 import numpy as np
-
 import play_dat
 import rig_limits
 
@@ -240,28 +239,7 @@ def write_run_table(path: str, rows: list[dict], columns: list[str]):
     with open(path, 'w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=columns, restval='')
         writer.writeheader()
-        writer.writerows(rows)[{
-	"resource": "/home/vebjorn-steinsholt/ros_ws/src/hydrolab_rigs/rig_controller/src/motion_files.py",
-	"owner": "Pylance",
-	"code": {
-		"value": "reportUndefinedVariable",
-		"target": {
-			"$mid": 1,
-			"path": "/microsoft/pylance-release/blob/main/docs/diagnostics/reportUndefinedVariable.md",
-			"scheme": "https",
-			"authority": "github.com"
-		}
-	},
-	"severity": 4,
-	"message": "\"source_commit\" is not defined",
-	"source": "Pylance",
-	"startLineNumber": 260,
-	"startColumn": 25,
-	"endLineNumber": 260,
-	"endColumn": 38,
-	"modelVersionId": 8,
-	"origin": "extHost1"
-}]
+        writer.writerows(rows)
 
 
 def write_record(path: str, program: str, argv: list[str], config: str, rig_lines: list[str],

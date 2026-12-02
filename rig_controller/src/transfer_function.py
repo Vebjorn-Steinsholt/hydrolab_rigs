@@ -18,10 +18,11 @@ import sys
 
 # One group, alphabetical (ament_flake8's import order treats the local modules as third party).
 import generate_waves as gw
-import motion_files
 import numpy as np
 import play_dat
+import rig_limits
 from scipy import ndimage, signal
+
 
 COHERENCE_MIN = 0.8      # bins below are dropped
 STILL_S = 10.0           # probe checked over this long before the run
@@ -34,6 +35,8 @@ SEARCH_TP = 0.4          # each piece is searched within +/- this many periods o
 DRIFT_MIN_S = 180.0      # fit the clock drift only from at least this much of long runs
 DRIFT_MAX_PPM = 1000.0   # refuse a drift above this
 DRIFT_RES_MAX_S = 0.01   # warn when the pieces scatter more than this about the fit
+LATE_EARLY_S = 0.03      # warn when a run starts more than this before the first run's lag
+LATE_MAX_S = 0.2         # or more than this after it (healthy: 0-50 ms, 2026-11-17, 12-01)
 F_TOP_FP = 1.5           # irregular: trust up to this x fp; second-order waves sit at 2 fp
 ENVELOPE_SMOOTH_TP = 3   # smooth the envelope over this many wave periods
 
@@ -291,6 +294,39 @@ def walk(x_file, y_all, dt, rows, start_s) -> list[tuple[int, float, float, floa
     return out
 
 
+def late_by_run(timeline: Timeline, eps: float, table) -> dict[int, float]:
+    """Return each walked run's start after the first's [s], drift removed: play_dat's lateness."""
+    start_s = {int(r['run']): float(r['start_s']) for r in table}
+    runs = sorted(timeline.a)
+    first = runs[0]
+    return {k: timeline.a[k] - timeline.a[first] - eps * (start_s[k] - start_s[first])
+            for k in runs}
+
+
+def late_warning(late_s: dict[int, float], table) -> str | None:
+    """
+    Return a warning when a run's lateness is outside -LATE_EARLY_S..LATE_MAX_S, else None.
+
+    A goal can't start before the file says, and play_dat's goals start 0-50 ms late. Outside
+    that, a goal started late, or the first run did: then the walk, which searches each run
+    within SEARCH_TP periods of the last, locks every later regular run a whole period off
+    (2026-12-01 check4: 0 -80 40 259 481 903 1126 ms). The gains survive that, `late` and the
+    phases don't.
+    """
+    odd = {k:  v for k, v in late_s.items() if not -LATE_EARLY_S <= v <= LATE_MAX_S}
+    if not odd:
+        return None
+    runs = ', '.join(f'{k} ({v * 1000:+.0f} ms)' for k, v in odd.items())
+    regular_only = all(r['kind'] == 'regular' for r in table if r['end_s'])
+    return (f"warning: run{'s' if len(odd) > 1 else ''} {runs} after the first run's start, "
+            f'outside {-LATE_EARLY_S * 1000:.0f}..{LATE_MAX_S * 1000:.0f} ms. A goal started '
+            'late, or the first run did and the walk locked the later runs a whole period off'
+            + (' (every run is regular, so nothing tells a period apart)' if regular_only
+               else '')
+            + '. The gains hold; for late and the phases, check the starts in the record and '
+            'give --offset-s and --drift-ppm')
+
+
 def fit_timeline(rows) -> Timeline:
     """Fit lag = a_k + eps * (t - start_k): one intercept per run, one slope (decision 4)."""
     runs = sorted({k for k, _, _, _ in rows})
@@ -498,7 +534,7 @@ def write_record(path, argv, info) -> None:
         f'generated    {datetime.now().astimezone().isoformat(timespec="seconds")}',
         f'command      transfer_function {shlex.join(argv)}',
         f'folder       {os.getcwd()}',
-        f'commit       {motion_files.source_commit()}',
+        f'commit       {rig_limits.source_commit()}',
         *info,
     ]
     with open(path, 'w') as f:
@@ -624,6 +660,10 @@ def analyse(args, argv, config) -> None:
                   'drift fit; something moved the timeline inside a run')
     else:
         eps, drift = 0.0, f'not measured (less than {DRIFT_MIN_S:.0f} s in runs of 2+ pieces)'
+    late_s = late_by_run(walked, eps, table) if walked is not None else {}
+    warning = late_warning(late_s, table)
+    if warning:
+        print(warning)
 
     # 5. window, read on the file's time base
     start_s = float(row['start_s'])
@@ -700,11 +740,10 @@ def analyse(args, argv, config) -> None:
     ]
     if walked is not None:
         runs = sorted(walked.a)
-        a0, s0 = walked.a[runs[0]], {int(r['run']): float(r['start_s']) for r in table}
         info += [
             'runs         at each start [s]: ' + ' '.join(f'{walked.a[k]:.3f}' for k in runs),
             'late         goal start after the file, drift removed [ms]: ' + ' '.join(
-                f'{(walked.a[k] - a0 - eps * (s0[k] - s0[runs[0]])) * 1000:.0f}' for k in runs),
+                f'{late_s[k] * 1000:.0f}' for k in runs),
         ]
     info += [
         f'drift        {drift}',

@@ -5,7 +5,8 @@ why. Items 29, 30, 31, 32 and 36 are in [controller_fixes_sketch.md](controller_
 54 in [oscillator_centre_sketch.md](oscillator_centre_sketch.md), and the long-term part of 43 in
 [gain_estimation_sketch.md](gain_estimation_sketch.md).
 
-**Status (2026-11-18): not started**, except 57 (code and tests done 2026-11-18). Checked
+**Status (2026-12-02):** 57 and 58 done; 59 and 66 coded and tested, not yet checked on the
+rig (see their sections); 67 done; the rest not started. Checked
 against `master` at `9ac7b46`; 59, 66 and 58 again on 2026-12-01 at `1c0794f`, with line
 numbers and the code around each change. Each change names the function or block it goes in
 (item 62); line numbers hold for the commit given.
@@ -25,12 +26,23 @@ numbers and the code around each change. Each change names the function or block
 1. **59, 66, 58** before the next rig session. They tell you which code ran and when the file
    started, start the first run on time, and keep a broken commit from reaching the Pi.
 2. **56** together with 36 (controller_fixes_sketch section 1). Both touch the soft stop
-   subscription, and 56 reuses 36's log capture.
+   subscription, and 56 reuses `LogCapture` in `test_controller_node.cpp`.
 3. **55, 45** together. Both are about reading a drive fault from the journal.
 4. **61** after 29, 30, 31, 32, 36 and 56 are merged, so the move doesn't conflict with them.
 5. The rest when convenient.
 
 ## 59. Record which code played each run
+
+**Status (2026-12-02, uncommitted on top of `bf0d19b`): coded and tested; docs and the rig
+check to do.** In: `rig_limits.source_commit()` (moved from `motion_files`; `generate_waves`, `transfer_function`
+and `test_generate_waves` follow it), `run.sh` echoes `hydrolab_rigs <commit>` before the launch
+(`test_oscillator_centre` checks it), and `play_dat` writes `PlayRecord` from `main()`: header,
+`upright`, `file t0`, and per goal `sent` and its end (`SUCCEEDED`, `rejected`, `CTRL-C`, ...),
+closed in `finally`. Tests in `test_play_dat.py`: the record's header, lines readable before
+`close()`, `WARNING` first when dirty, `-2` for a second record in the same second, no record
+on `--dry-run`; against `fake_controller.py`, two runs give `sent`/`SUCCEEDED` each and one
+`file t0`, and Ctrl-C keeps run 0's `sent` and adds `CTRL-C`. Still to do: the *Docs* below,
+and the rig check (homework.md).
 
 **Problem.** `play_dat` writes nothing to disk, and the controller doesn't log its version. On
 2026-11-17 the late starts came from one version of `play_dat`, but no record of the session
@@ -47,8 +59,8 @@ says which version was on the Pi.
    compared with them later.
    - A `file t0` line with the wall time of the file's time 0 (`t0_s` in `play()` converted to
      `time.time()`, ISO with ms and as epoch seconds). The probe's stamps are on the same clock
-     (the RPi4 follows the RPi5 by chrony), so the probe export (wave_probe_node_sketch.md,
-     change 8) can put the file's start at time 0. On 2026-12-01 the probe needed a manual
+     (the RPi4 follows the RPi5 by chrony), so the probe export (wave_probe_sketch.md,
+     item 1) can put the file's start at time 0. On 2026-12-01 the probe needed a manual
      `--offset-s`, found by cross-correlation with WP1.
    - **`file t0` is not a header line.** `t0_s` is known only once the first goal is sent
      (`play_dat.py:349-350`), and `play()` sets it again for every run that is not on the
@@ -268,6 +280,14 @@ that ran.
 
 ## 66. Upright before the first file goal; log the blend
 
+**Status (2026-12-02, uncommitted on top of `bf0d19b`): coded and tested; the rig check to
+do.** In: `play_dat.return_to_upright()` returns `(code, text)`, called in `play()` before the
+first goal, its text in the record's `upright` line; the blend log in `prepare_goal()`. Tests:
+`LogCapture` in `test_controller_node.cpp` (one blend line at 50 mm, none without a blend);
+in `test_play_dat.py` against `fake_controller.py`, the upright call (`requester 'play_dat'`)
+comes before the first goal, and `--refuse-upright` (new in the fake) gives exit code 3 and
+no goal.
+
 **Problem** (2026-12-01, `~/wave_sessions/2026-12-01_check4`). After `systemctl stop/start
 wavemaker@ladertanken` the flap stood at −7.35 mm: the drive is disabled while the service is
 down, and the IndraDrive wavemaker is not homed on activation (`on_activate()` only starts the
@@ -420,58 +440,20 @@ shifts nothing).
 **Check on the rig.** Restart the service, play a short file: the journal shows the upright
 call and no blend line, and `transfer_function` gives run 0 the same lag as the others.
 
+## 67. Warn when the walk may have locked a period off
+
+**Done 2026-12-02 (uncommitted):** `late_by_run()` and `late_warning()` in `transfer_function.py`
+warn when a run's `late` is outside −30..200 ms (`LATE_EARLY_S`, `LATE_MAX_S`), with a note when
+every run is regular. Not the TODO's step-between-runs rule: on check4 the steps were all below
+T/4. Warns on check4 run 1 (runs 1, 3–6), quiet on check3. Tests in `test_transfer_function.py`
+(5 new, `write_record(..., first_late_s=)` rebuilds check4).
+
 ## 58. Run all tests automatically
 
-**Problem.** `colcon test` runs the gtests but not the Python tests. Those run only by hand, and
-the Pis deploy `master` with `git pull`. On 2026-12-01 a yaml change broke 8 of them unnoticed.
-
-**Decisions.**
-1. **A pre-push hook first, CI second.** The hook works today on the lab PC, which has the
-   workspace sourced. CI needs a ROS image and `rosdep`, so it is more work for the same check.
-2. The hook runs only the Python tests: 324 tests in 28 s on the lab PC (2026-12-01, workspace
-   sourced). `colcon test` stays a manual step before a rig session, because it needs a build
-   first.
-3. The Python tests are also registered in CMake, so `colcon test` runs everything when you do
-   run it.
-
-**Changes.**
-1. **`rig_controller/CMakeLists.txt:104`**, in `if(BUILD_TESTING)`:
-
-   ```cmake
-     ament_lint_auto_find_test_dependencies()
-   +
-   +  find_package(ament_cmake_pytest REQUIRED)
-   +  ament_add_pytest_test(python_tests test TIMEOUT 600
-   +    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-
-     ament_add_gtest(test_indradrive_actuator
-   ```
-
-   The tests load the scripts from `src/` and `scripts/` by path (as `test_play_dat.py` does),
-   so they test the source tree, which is what the hook needs too.
-2. **`rig_web/CMakeLists.txt:18`**: the same three lines after
-   `ament_lint_auto_find_test_dependencies()`.
-3. **`rig_controller/package.xml:33` and `rig_web/package.xml:21`:**
-
-   ```xml
-     <test_depend>ament_cmake_gtest</test_depend>
-   + <test_depend>ament_cmake_pytest</test_depend>
-   ```
-
-4. **`.githooks/pre-push`** (new, `chmod +x`):
-
-   ```bash
-   #!/usr/bin/env bash
-   set -e
-   cd "$(git rev-parse --show-toplevel)"
-   # A push from a fresh shell: rclpy and rig_interfaces come from the workspace.
-   python3 -c 'import rclpy' 2>/dev/null || source "$HOME/ros_ws/install/setup.bash"
-   python3 -m pytest -q -p no:cacheprovider rig_controller/test rig_web/test
-   ```
-
-   `-p no:cacheprovider` keeps it from creating `.pytest_cache/` (64).
-5. **`LAB_PERSONNEL.md:520`**, *Tests*: enable the hook once per clone with
-   `git config core.hooksPath .githooks`; `git push --no-verify` skips it when needed.
+**Done 2026-12-02 (uncommitted):** `.githooks/pre-push` runs the Python tests of `rig_controller`,
+`rig_web` and `wave_probe` (408 in about 1 min from a fresh shell); `ament_add_pytest_test`
+registers `rig_controller`'s and `rig_web`'s in `colcon test`; LAB_PERSONNEL *Tests* says how to
+enable the hook (`git config core.hooksPath .githooks`, once per clone).
 
 **Later, CI:** `.github/workflows/test.yml` on `ros:jazzy-ros-base`, running
 `rosdep install --from-paths . -y`, `colcon build`, then `colcon test` and
@@ -502,7 +484,7 @@ if (previous == 0) {
 }
 ```
 
-**Test** (`test_controller_node.cpp`, reusing 36's log capture). Publish at 50 ms, pause
+**Test** (`test_controller_node.cpp`, reusing `LogCapture` in `test_controller_node.cpp`). Publish at 50 ms, pause
 400 ms, then resume. Expect exactly one `resumed after` line, with a value between 400 and
 600 ms. With no pause, expect none.
 
@@ -544,7 +526,7 @@ releasing the drive depend on the manager. The burst then stays, but it is annou
   → search for `Driver fault:` first; the rest follows from it", with the F2026 example.
 
 **Test.** Extend `DriverFaultReleasesResourcesAndAllowsReconfigure`: the follow-up line is
-logged once, after `Driver fault:`. It uses 36's log capture.
+logged once, after `Driver fault:`. It uses `LogCapture` in `test_controller_node.cpp`.
 
 ## 49. The page's heartbeat margin
 

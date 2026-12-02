@@ -854,7 +854,7 @@ private:
       }
       if (blend_duration > 0.0) {
         RCLCPP_INFO(get_logger(), "Blending %.1f mm over %.1f s into the goal",
-+         distance * 1e3, blend_duration);
+        distance * 1e3, blend_duration);
       }
       return true;
     }

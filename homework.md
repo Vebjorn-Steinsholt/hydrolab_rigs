@@ -3,28 +3,25 @@
 What to code on 2026-12-01, in order, and what to check on the rig the day after. Each item has
 an up-to-date sketch (checked against the code on 2026-12-01). Background for today's results:
 [COMMISSIONING.md](COMMISSIONING.md) (*Ladertanken*, the 2026-12-01 bullet) and the probe
-sketch's *Results* ([ultrasonic_probe_sketch.md](ultrasonic_probe_sketch.md)).
+sketch's *What it can do* ([wave_probe_sketch.md](wave_probe_sketch.md)).
 
 ## Code, in order
 
-| # | What | Sketch | Why now | Size |
-|---|---|---|---|---|
-| 1 | **TODO 36:** the soft stop is served while `on_activate` blocks | [controller_fixes_sketch.md](controller_fixes_sketch.md), section 1 (the call is at `controller_node.cpp:613`) | Safety; first in *Order of the sketches* and still open | 1 line + 1 gtest |
-| 2 | **TODO 66:** `play_dat` returns the flap to upright before the first goal; the controller logs every blend | [remaining_items_sketch.md](remaining_items_sketch.md), section 66 | After a service restart the first run otherwise starts 1 s late (check4) | ~20 lines + tests |
-| 3 | **TODO 59:** `play_dat` writes a record: commit, goal times and `file t0` | [remaining_items_sketch.md](remaining_items_sketch.md), section 59 | Shows which code played a file, and gives the probe export its time 0 | ~40 lines + tests |
-| 4 | **Probe bag → CSV** (`probe_bag_to_csv`) | [wave_probe_node_sketch.md](wave_probe_node_sketch.md), change 8 | The probe's bag goes into `transfer_function` without a one-off script or a manual `--offset-s` | ~80 lines |
-| 5 | *If time:* **TODO 58:** run all tests automatically | [remaining_items_sketch.md](remaining_items_sketch.md), section 58 | The yaml change on 2026-12-01 broke 8 tests that were only run by hand | hook or CI |
-| 6 | *If time:* **TODO 67:** warn when `transfer_function`'s walk can lock one period off | [TODO.md](TODO.md), item 67 | Small, in `walk()` | ~10 lines + test |
+| # | What | Sketch | Why now | Size | Status (2026-12-02) |
+|---|---|---|---|---|---|
+| 1 | **TODO 36:** the soft stop is served while `on_activate` blocks | [controller_fixes_sketch.md](controller_fixes_sketch.md), section 1 | Safety; first in *Order of the sketches* and still open | 1 line + 1 gtest | Fix in, gtest in (uncommitted; fails without the fix); rig check |
+| 2 | **TODO 66:** `play_dat` returns the flap to upright before the first goal; the controller logs every blend | [remaining_items_sketch.md](remaining_items_sketch.md), section 66 | After a service restart the first run otherwise starts 1 s late (check4) | ~20 lines + tests | Coded and tested (uncommitted); rig check |
+| 3 | **TODO 59:** `play_dat` writes a record: commit, goal times and `file t0` | [remaining_items_sketch.md](remaining_items_sketch.md), section 59 | Shows which code played a file, and gives the probe export its time 0 | ~40 lines + tests | Coded and tested (uncommitted); README docs and rig check |
+| 4 | **Probe bag → CSV** (`probe_bag_to_csv`) | [wave_probe_sketch.md](wave_probe_sketch.md), item 1 | The probe's bag goes into `transfer_function` without a one-off script or a manual `--offset-s` | ~200 lines, complete in the sketch | Coded and tested (35 tests, uncommitted); check3/check4 bags match the one-off; `--played` rig check |
+| 5 | *If time:* **TODO 58:** run all tests automatically | [remaining_items_sketch.md](remaining_items_sketch.md), section 58 | The yaml change on 2026-12-01 broke 8 tests that were only run by hand | hook or CI | Done (uncommitted): pre-push hook, 408 tests in ~1 min; `colcon test` runs them too |
+| 6 | *If time:* **TODO 67:** warn when `transfer_function`'s walk can lock one period off | [remaining_items_sketch.md](remaining_items_sketch.md), section 67 | Small, in `analyse()` | ~40 lines; tests written | Done (uncommitted): 37 tests pass; warns on check4, quiet on check3 |
 
-Claude writes the tests for 4 (listed under *Tests* in the node sketch) once the code exists;
-ask for 2, 3 and 5 as well.
 
 ## Before the rig
 
-- [ ] The yaml with 2.0 s = 1.29 on the RPi5: `scp` it to
-      `ros_ws/src/hydrolab_rigs/wavemaker_bringup/config/`, then
-      `colcon build --packages-select wavemaker_bringup` and restart `wavemaker@ladertanken`.
-- [ ] Whatever of 1–4 is done: pulled and built on the RPi5 (and `wave_probe` on the RPi4).
+- [ ] Commit 1–4, push, then on the RPi5 (on `wave-probe`) pull, build and restart
+      `wavemaker@ladertanken`; the pull also brings the yaml with 2.0 s = 1.29 (9fa45b7).
+      `wave_probe` rsynced and built on the RPi4.
 - [ ] Every shell on the RPi4: `source ~/ros_ws/install/setup.bash`.
 
 ## On the rig, 2026-12-02, in order

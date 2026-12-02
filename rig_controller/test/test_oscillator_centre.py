@@ -131,7 +131,9 @@ def run(tmp_path):
         env.update(HOME=str(tmp_path), ROS_DOMAIN_ID='42', RIG=rig, **variables)
         result = subprocess.run(['bash', str(RUN_SH)], env=env, capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
-        *log, command = result.stdout.strip().splitlines()
+        *log, commit, command = result.stdout.strip().splitlines()
+        # TODO 59: the line before the launch is the commit; HOME has no repository here.
+        assert commit == 'hydrolab_rigs unknown'
         launch = {'oscillator': 'oscillator_bringup oscillator.launch.py',
                   'wavemaker': 'wavemaker_bringup lab.launch.py'}[rig]
         assert command.startswith(f'ros2 launch {launch} ')

@@ -103,6 +103,11 @@ if(BUILD_TESTING)
   set(ament_cmake_cpplint_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
 
+  # The Python tests load the scripts from src/ and scripts/ by path: they test the source tree.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(python_tests test TIMEOUT 600
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
   ament_add_gtest(test_indradrive_actuator
     test/test_indradrive_actuator.cpp
     src/indradrive_actuator.cpp

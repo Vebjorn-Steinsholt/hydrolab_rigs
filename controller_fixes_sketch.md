@@ -3,8 +3,9 @@
 The previous sketch (controller and driver fixes, items 20, 21, 22, 24, 25) is done and in the
 git history (`git show ca87b35:sketch.md`).
 
-**Status (2026-11-18): not started.** Checked against `9ac7b46`. The code each section changes
-is unchanged, and `options` is still not passed to the soft stop subscription. The line numbers
+**Status (2026-12-02):** section 1 is done (fix in `bf0d19b`, gtest uncommitted); the rig
+check is left. The other sections are not started. Checked against `9ac7b46` (2026-11-18). The code each section changes
+was unchanged then. The line numbers
 below are as of commit `05e2994` (2026-11-05) and are now a few lines off, for example 607-608
 is 611-612. Each change names the function or block it goes in, so find it by that. Item 56
 (log when soft stop messages resume) builds on section 1: see
@@ -96,8 +97,6 @@ Check both cases on the rig after the fix (section 5).
 
 | File | Where | Change | Section |
 |---|---|---|---|
-| `rig_controller/src/controller_node.cpp` | `create_subscription` for `soft_stop` in `on_configure()` (610-624) | Pass `options` | 1 |
-| `rig_controller/test/test_controller_node.cpp` | After `CancelAllGoalsCancelsARunningGoal`; includes | `SlowStartActuator`, log capture, `SoftStopServedDuringBlockingActivate` | 1 |
 | `drivers/mgate5101_driver/include/mgate/indradrive.h` | `DriveConfig` (line 70) | `disable_timeout_ms = 3000` | 2 |
 | `drivers/mgate5101_driver/src/indradrive.cpp` | `IndraDrive::disable()` (264-275) | Use `disable_timeout_ms` | 2 |
 | `rig_controller/src/indradrive_actuator.cpp` | `declare_parameter_if_missing` (55); config (122-129); `stop()` (215-224) | Parameter, check, log of the duration | 2 |
@@ -115,40 +114,12 @@ Check both cases on the rig after the fix (section 5).
 
 ## 1. Soft stop subscription in its own group (item 36)
 
-**`controller_node.cpp`**, in `on_configure()`, the `soft_stop_subscription_ = create_subscription<std_msgs::msg::Bool>(`
-call: change its last line from `});` to:
+**Status (2026-12-02):** the fix is in (`bf0d19b`, `}, options);` in `on_configure()`), and so
+is the gtest `SoftStopServedDuringBlockingActivate` (`test_controller_node.cpp`, uncommitted):
+`FakeActuator::start_delay` of 1 s, transitions through `controller/change_state`, the default
+0.2 s timeout. It passes with the fix and failed 3 of 3 on a scratch build without it. All 55
+gtests pass. Left: the rig check (homework.md, rig step 2).
 
-```cpp
-      }, options);
-```
-
-`options` is the `rclcpp::SubscriptionOptions` set two statements above (lines 610-611; the call
-is at line 613 as of 2026-12-01). Nothing else changes; `release_resources()` already resets the
-group and the subscription.
-
-**Test**, in **`test_controller_node.cpp`**, after `CancelAllGoalsCancelsARunningGoal`. It is
-the experiment, kept: it fails before the fix (every run) and passes after it.
-
-- `SlowStartActuator` in the anonymous namespace: an `Actuator` whose `start()` sleeps 1 s, with
-  trivial overrides for the rest (as in `FakeActuator`: positions 0.25, speeds unlimited).
-- Log capture: install a handler with `rcutils_logging_set_output_handler()` that sets an
-  `std::atomic<bool>` when a message contains `No Soft stop message received`, then calls the
-  previous handler (from `rcutils_logging_get_output_handler()`); restore it at the end of the
-  test. Include `<rcutils/logging.h>`.
-  **Update 2026-12-01:** build it as the `LogCapture` struct in
-  [remaining_items_sketch.md](remaining_items_sketch.md), section 66 (*Tests*), which keeps
-  every line. 45, 56 and 66 reuse it; here the check is `count("No Soft stop message received") == 0`.
-- `SoftStopServedDuringBlockingActivate`:
-  1. Create the node with the parameters of `node_options(ns)` but without
-     `with_soft_stop_released()`. That helper sets `soft_stop_timeout_s` to 1e6, which hides the
-     bug; this test needs the default 0.2.
-  2. Spin it in a `MultiThreadedExecutor` on its own thread.
-  3. A second node publishes `false` on `ns + "/soft_stop"` every 50 ms from a thread.
-  4. Configure and activate through a `lifecycle_msgs::srv::ChangeState` client on
-     `controller/change_state`, so the callbacks run in the executor as the lifecycle manager's
-     do. `trigger_transition()` runs them in the test thread and does not show the bug.
-  5. Expect, 300 ms after the activate reply, that the timeout message was not logged.
-  6. Stop the publisher, deactivate, cancel and join the executor.
 
 ## 2. A shorter timeout for `disable()` (item 29)
 

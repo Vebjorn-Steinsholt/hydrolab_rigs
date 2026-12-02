@@ -19,9 +19,9 @@ Designs for open items are in sketches, each linked from its items:
   (*Transfer function from every run*).
 - [drive_correction_sketch.md](drive_correction_sketch.md): correcting one irregular run's drive
   signal from its recording, by iteration (no item yet).
-- [ultrasonic_probe_sketch.md](ultrasonic_probe_sketch.md): an HC-SR04 wave probe on a ROS
-  topic, through an Arduino and an RPi4, for gain model stage 1 (no item yet). Its node, in
-  detail: [wave_probe_node_sketch.md](wave_probe_node_sketch.md).
+- [wave_probe_sketch.md](wave_probe_sketch.md): the HC-SR04 wave probe on a ROS topic, through
+  an Arduino and an RPi4, for gain model stage 1 (no item yet). The node is done; what is left,
+  in order: the bag → CSV export, the service, the stamp creep, the checks.
 
 **Order of the sketches:**
 
@@ -34,8 +34,8 @@ Designs for open items are in sketches, each linked from its items:
    `measured_run`), because gain-model change 1 edits `analyse` too.
 5. The rest of [drive_correction_sketch.md](drive_correction_sketch.md). It uses the gain model
    as Ĥ once stage 0 exists.
-6. [ultrasonic_probe_sketch.md](ultrasonic_probe_sketch.md): the probe on a topic, and its
-   check against WP1. Can start any time; it needs only the RPi4 and the bench.
+6. [wave_probe_sketch.md](wave_probe_sketch.md): the probe passed its check against WP1 at
+   1.0–1.8 s (2026-12-01); its items 1–6 in their own order.
 7. Gain model stages 1 and 2, once the probe passes that check.
 
 - **(rig)** needs the real wavemaker; the unit tests use fakes for the drive and the controller.
@@ -47,10 +47,10 @@ Designs for open items are in sketches, each linked from its items:
   Moved to High 2026-11-18: homing moves the drive, and on 2026-10-23 soft stop messages sent during the 21 s homing activation were received only after it ended. **Cause, found 2026-11-05:** `on_configure()` builds `options` with `soft_stop_callback_group_` but never passes it to `create_subscription`, so the subscription is in the default group, which every lifecycle transition blocks. Fix: pass `options` as the last argument (`}, options);`); keep the 200 ms timeout. Still not in the code on 2026-11-18. Sketch: [controller_fixes_sketch.md](controller_fixes_sketch.md), section 1 (the gtest that fails before the fix, and the rig checks). History:
   On the Pi, about 1 s after `Managed nodes are active`, the controller logs `No Soft stop message received for over 200 ms; treating as stopped` once (2026-10-16), then works normally. Most likely load while all nodes start; harmless before the first wave, but it is logged as an error on every normal start. If it ever appears mid-session, `soft_stop_timeout_s` (0.2 s) is too tight for the Pi. Decide: raise the timeout, or skip the check until the soft stop has published steadily for a moment. 2026-10-22, on the PC with the LinMot actuator: logged 13 ms after an activation that blocked for about 0.8 s, with `ros2 topic pub` publishing at 20 Hz throughout. Both times it follows a blocking `on_activate`, so the soft stop subscription is probably not served during activation (the liveness check runs in `fault_timer_`, in the default callback group with the lifecycle services); check that before changing the timeout. 2026-10-23, LinMot: logged 2 ms after an activation that blocked for 21 s while homing, `ros2 topic pub` at 20 Hz throughout; goals worked right after. The blocking length makes no difference, which fits the callback-group explanation, not the timeout. Confirmed 2026-10-23 on the Pi with `oscillator.launch.py`: `soft_stop` published at 13:14:40.70 (starting stopped) and 13:14:47.77 (released), but the controller logged `Soft stop connected` only at 13:15:01.60, when the 21 s homing activation ended, together with `has not published within 5 s of configure`. The controller does not serve the soft stop subscription while `on_activate` blocks, although it already has its own callback group (`soft_stop_callback_group_`) and `main()` uses a `MultiThreadedExecutor`. (Cause found 2026-11-05, see above.) 2026-10-26: also logged while the controller was `inactive` after a failed activation (the drive did not answer on CAN), minutes after the fault; harmless (goals are refused), probably the same cause. 2026-11-05 at 09:32:07, mid-session on ladertanken with no motion running: logged once, then 5 s later `soft_stop` logged `Soft stop triggered` and was released 4.5 s after that. It is not yet known whether anyone pressed the button.
 
-- [ ] **57. `rig_web`: refuse cross-origin POSTs.** (`rig_web/scripts/web_server.py` `do_POST()`; Claude's, handed over)
+- [x] **57. `rig_web`: refuse cross-origin POSTs.** Done 2026-11-18 (`aa10b94`, on `master`): `Origin` and `Content-Type` checked, tests in `test_web_http.py`. (`rig_web/scripts/web_server.py` `do_POST()`; Claude's, handed over)
   `do_POST()` checks neither `Origin` nor `Content-Type`. Any web page open in a lab browser can send a `text/plain` POST (no CORS preflight) to `/api/start` on `<pi>.local:8080` and start a wave. Reject a POST whose `Origin` is set and does not match `Host`, and require `Content-Type: application/json`. The page already sends it (`app.js` `post()`); `api/ack` must then send it too. Test in `rig_web/test/test_web_http.py`: a foreign `Origin` and a `text/plain` body are refused with 403 and start nothing. 2026-11-18: code and tests done (`_refuse_reason()`; the page's `api/ack` now sends JSON). Left: after the Pi's `git pull` and build, open the page in a browser, start and stop a wave, and check the journal shows no `No page acknowledged` gaps; then remove this item.
 
-- [ ] **58. Run all tests automatically.** (`rig_controller/CMakeLists.txt`, `rig_web/CMakeLists.txt`, a hook or CI)
+- [x] **58. Run all tests automatically.** Done 2026-12-02: pre-push hook, Python tests in `colcon test`. (`rig_controller/CMakeLists.txt`, `rig_web/CMakeLists.txt`, a hook or CI)
   `colcon test` runs only the gtests. The Python tests (318 on 2026-11-18) run only by hand, and there is no CI, while the Pis deploy `master` with `git pull`. Register them with `ament_add_pytest_test` and run `pytest` and `colcon test` from a pre-push hook or a GitHub Action. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
 
 - [ ] **59. Record which code played each run.** (`rig_controller/src/play_dat.py`, `rpi/run.sh`)
@@ -78,8 +78,8 @@ Designs for open items are in sketches, each linked from its items:
 
 ## Low
 
-- [ ] **67. `transfer_function`: a shifted anchor run makes the per-run walk lock one period off.** (`rig_controller/src/transfer_function.py` `walk()`)
-  2026-12-01 check4 (regular runs only, run 0 blended in 1.0 s late, see 66): every later run's lag came out as −1.0 s + T + drift (−0.08 … +1.13 s), i.e. the search within ±0.4 T snapped to the next whole period. Gains were unaffected (the same with `--offset-s 25.281 --drift-ppm 255`), but `late` and the phases were wrong. Warn when a run's lag differs from the previous one by more than about T/4, or when a file has no irregular run to anchor on; the warning should suggest `--offset-s` and `--drift-ppm`.
+- [x] **67. `transfer_function`: a shifted anchor run makes the per-run walk lock one period off.** Done 2026-12-02 (uncommitted): a warning when a run's `late` is outside −30..200 ms; 5 tests. (`rig_controller/src/transfer_function.py` `walk()`)
+  2026-12-01 check4 (regular runs only, run 0 blended in 1.0 s late, see 66): every later run's lag came out as −1.0 s + T + drift (−0.08 … +1.13 s), i.e. the search within ±0.4 T snapped to the next whole period. Gains were unaffected (the same with `--offset-s 25.281 --drift-ppm 255`), but `late` and the phases were wrong. Warn when a run's lag differs from the previous one by more than about T/4, or when a file has no irregular run to anchor on; the warning should suggest `--offset-s` and `--drift-ppm`. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md) (a check on each run's `late`: the step between runs would have missed check4).
 
 - [ ] **56. Log when soft stop messages resume.** (`rig_controller/src/controller_node.cpp` `check_soft_stop_liveness()`)
   A gap of more than `soft_stop_timeout_s` (0.2 s) logs `No Soft stop message received ...; treating as stopped` and stops a running motion, but nothing is logged when the messages come back, so the journal can't show how long a gap lasted. Seen 2026-11-12 (Test 3, level 3 restart): a gap 3.3 s after start, likely DDS settling; harmless then. Log once on recovery, e.g. `Soft stop messages resumed after 340 ms`. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).

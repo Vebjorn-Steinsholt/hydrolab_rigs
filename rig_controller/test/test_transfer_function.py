@@ -101,7 +101,8 @@ def late_samples(table, dt, late_s):
 
 
 def write_record(path, x_file, dt, wm, *, stroke_sign=1.0, reflection=None, seed=0,
-                 cut_end_s=0.0, stop_s=None, clock_ppm=0.0, late_s=0.0, table=None):
+                 cut_end_s=0.0, stop_s=None, clock_ppm=0.0, late_s=0.0, table=None,
+                 first_late_s=0.0):
     """
     Write the catman CSV for the whole file: Time [s], WP1 [mm], Stroke [mm].
 
@@ -109,8 +110,16 @@ def write_record(path, x_file, dt, wm, *, stroke_sign=1.0, reflection=None, seed
     rounded to the file's samples). clock_ppm: catman's sample j is at Pi time
     j / RATE_HZ / (1 + clock_ppm * 1e-6). stop_s: the record stops at this file time
     (before the late starts and the drift); cut_end_s: this much before its end.
+    first_late_s: run 0 alone starts this much late, taken back from the rest after it, so the
+    later runs are on time (2026-12-01 check4, TODO 66).
     """
     rng = np.random.default_rng(seed)
+    if first_late_s:
+        first_start, second_start = (round(float(row['start_s']) / dt) for row in table[:2])
+        n_late = round(first_late_s / dt)
+        x_file = np.concatenate([x_file[:first_start], np.full(n_late, x_file[first_start]),
+                                 x_file[first_start:second_start - n_late],
+                                 x_file[second_start:]])
     if late_s:
         for i, n in reversed(late_samples(table, dt, late_s)):
             x_file = np.insert(x_file, i, np.full(n, x_file[i]))
@@ -596,3 +605,65 @@ def test_catman_ascii_without_dt_is_refused(capsys, session, tmp_path):
     code, _, err, _ = call(capsys, session, record=str(path))
     assert code == 1
     assert 'no "dt =" line' in err
+
+
+# ---------------------------------------------------------------- a late first run (67)
+
+CHECK4_LATE_S = {0: 0.0, 1: -0.080, 2: 0.040, 3: 0.259, 4: 0.481, 5: 0.903, 6: 1.126}
+CHECK3_LATE_S = {0: 0.0, 1: 0.022, 2: 0.002, 3: 0.022, 4: 0.002, 5: 0.023, 6: 0.023, 7: 0.004,
+                 8: 0.025}
+
+
+def run_table(kinds):
+    return [{'run': k, 'kind': kind, 'end_s': '10'} for k, kind in enumerate(kinds)]
+
+
+def test_late_warning_names_check4s_runs():
+    warning = tf.late_warning(CHECK4_LATE_S, run_table(['regular'] * 7))
+    assert warning is not None
+    assert 'runs 1 (-80 ms), 3 (+259 ms), 4 (+481 ms), 5 (+903 ms), 6 (+1126 ms)' in warning
+    assert 'every run is regular' in warning
+    assert '--offset-s and --drift-ppm' in warning
+
+
+def test_late_warning_quiet_on_check3():
+    assert tf.late_warning(CHECK3_LATE_S, run_table(['irregular'] + ['regular'] * 8)) is None
+
+
+def test_late_warning_with_an_irregular_run_leaves_out_the_regular_note():
+    warning = tf.late_warning({0: 0.0, 1: 0.5}, run_table(['irregular', 'regular']))
+    assert warning is not None and 'run 1 (+500 ms)' in warning
+    assert 'every run is regular' not in warning
+
+
+def test_late_first_run_locks_the_walk_a_period_off_and_warns(capsys, tmp_path):
+    """Run 0 starts 1.0 s late, the rest on time: each later run is found T - 1.0 s off."""
+    ses = make_session(tmp_path, [
+        {'kind': 'regular', 'period_s': 0.9, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60},
+        {'kind': 'regular', 'period_s': 1.3, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60},
+        {'kind': 'regular', 'period_s': 1.6, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60}])
+    ses['record'] = write_record(tmp_path / 'record.csv', ses['x_file'], ses['dt'], ses['wm'],
+                                 table=ses['table'], first_late_s=1.0)
+    code, out, err, _ = call(capsys, ses, run=1, name='first_late')
+    assert code == 0, err
+    late_ms = printed_late_ms(out)
+    # Each later run is locked a whole period off: the drive's lag by period moves it a
+    # little, so within 60 ms.
+    assert late_ms[1] == pytest.approx(1300 - 1000, abs=60)
+    assert late_ms[2] == pytest.approx(1600 - 1000, abs=60)
+    assert 'warning: runs 1 (' in out and 'every run is regular' in out
+
+
+def test_on_time_regular_runs_do_not_warn(capsys, tmp_path):
+    ses = make_session(tmp_path, [
+        {'kind': 'regular', 'period_s': 0.9, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60},
+        {'kind': 'regular', 'period_s': 1.3, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60}])
+    ses['record'] = write_record(tmp_path / 'record.csv', ses['x_file'], ses['dt'], ses['wm'])
+    code, out, err, _ = call(capsys, ses, run=1, name='on_time')
+    assert code == 0, err
+    assert 'warning: run' not in out

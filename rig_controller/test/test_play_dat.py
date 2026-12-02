@@ -2,8 +2,9 @@
 Tests for src/play_dat.py, without a controller.
 
 Covers file reading, run splitting, the run table, measuring, the checks and the command line
-(dry run), and when play() sends each goal (goal_time_s). play() itself is not tested here;
-use fake_controller.
+(dry run), when play() sends each goal (goal_time_s), and the record (PlayRecord, TODO 59).
+The last tests play a short file against fake_controller.py in a subprocess (TODO 59 and 66);
+they need rclpy and rig_interfaces (source ~/ros_ws/install/setup.bash), else they skip.
 
     cd ~/ros_ws/src/hydrolab_rigs
     python3 -m pytest rig_controller/test/test_play_dat.py -v
@@ -15,7 +16,10 @@ import csv
 import importlib.util
 import os
 import pathlib
+import signal
+import subprocess
 import sys
+import time
 
 import numpy as np
 import pytest
@@ -498,6 +502,7 @@ def test_main_dry_run_ok(tmp_path, capsys):
     out = capsys.readouterr().out
     assert out.count(' OK') == 3
     assert 'regular' in out
+    assert not list(tmp_path.glob('*_played_*'))  # a dry run writes no record (TODO 59)
 
 
 def test_main_dry_run_without_table_measures(tmp_path, capsys):
@@ -661,3 +666,166 @@ def test_limit_parameters_cover_what_rig_limits_reads(rig, name, config):
     expected = rig_limits.limits_from_parameters(rig, name, block, 'yaml')
     actual = rig_limits.limits_from_parameters(rig, name, asked, 'controller')
     assert rig_limits.compare(expected, actual) == []
+
+
+# ---------------------------------------------------------------- the record (TODO 59)
+
+LIM = {'upright_m': 0.0, 'min_m': -0.1, 'max_m': 0.1, 'max_velocity_mps': 0.54}
+
+
+def record_lines(path):
+    return pathlib.Path(path).read_text().splitlines()
+
+
+def test_record_header_and_goal_lines_before_close(tmp_path, monkeypatch):
+    monkeypatch.setattr(pd.rig_limits, 'source_commit', lambda: 'abc1234')
+    record = pd.PlayRecord(str(tmp_path / 'a.dat'), ['play_dat', 'a.dat', '--runs', '1'],
+                           None, LIM)
+    run = pd.Run(index=1, start_sample=0, values_m=np.zeros(3), positions_m=np.zeros(3),
+                 gap_before_s=0.0, kind='regular')
+    record.file_t0(1796200000.0)
+    record.goal(run, 'sent', 1796200001.5)
+    lines = record_lines(record.path)      # flushed: readable while play_dat still runs
+    record.close()
+    assert pathlib.Path(record.path).parent == tmp_path
+    assert pathlib.Path(record.path).name.startswith('a_played_')
+    assert lines[0].startswith('played ')
+    assert 'command      play_dat a.dat --runs 1' in lines
+    assert 'commit       abc1234' in lines
+    assert 'namespace    -' in lines
+    assert any(line.startswith('limits       upright 0.0 m, -0.1..0.1 m, 0.54 m/s')
+               for line in lines)
+    t0 = [line for line in lines if line.startswith('file t0 ')]
+    assert len(t0) == 1 and t0[0].endswith('  1796200000.000')
+    goals = [line for line in lines if line.startswith('run ')]
+    assert len(goals) == 1
+    assert goals[0].split()[:4] == ['run', '1', 'regular', 'sent']
+    assert not any(line.startswith('WARNING') for line in lines)
+
+
+def test_record_warns_first_about_local_changes(tmp_path, monkeypatch):
+    monkeypatch.setattr(pd.rig_limits, 'source_commit', lambda: 'abc1234-dirty')
+    record = pd.PlayRecord(str(tmp_path / 'a.dat'), ['play_dat', 'a.dat'], None, LIM)
+    record.close()
+    assert record_lines(record.path)[0].startswith('WARNING ')
+    assert 'abc1234-dirty' in record_lines(record.path)[0]
+
+
+def test_two_records_in_one_second_get_two_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(pd.rig_limits, 'source_commit', lambda: 'abc1234')
+    first = pd.PlayRecord(str(tmp_path / 'a.dat'), ['play_dat', 'a.dat'], None, LIM)
+    second = pd.PlayRecord(str(tmp_path / 'a.dat'), ['play_dat', 'a.dat'], None, LIM)
+    first.close()
+    second.close()
+    if first.path[:-len('.txt')] != second.path[:-len('-2.txt')]:
+        pytest.skip('the second record started in the next second')
+    assert second.path.endswith('-2.txt')
+
+
+# ---------------------------------------------------------------- against fake_controller.py
+
+FAKE = pathlib.Path(__file__).resolve().parent / 'fake_controller.py'
+NAMESPACE = '/play_dat_test'
+
+
+def short_file(tmp_path):
+    """Two short regular runs, 1.5 s apart, with 0.5 s rest at each end: one .dat."""
+    runs = [regular_run(0.5, 0.01, periods=2, ramp_periods=1),
+            regular_run(0.5, 0.01, periods=2, ramp_periods=1)]
+    return write_motion(tmp_path / 'a.dat', [join([0.5, runs[0], 1.5, runs[1], 0.5])])
+
+
+@pytest.fixture
+def fake_controller(tmp_path, monkeypatch):
+    """Start fake_controller.py with the given flags; return (its log path, play_dat's argv)."""
+    pytest.importorskip('rclpy')
+    pytest.importorskip('rig_interfaces')
+    monkeypatch.setenv('ROS_DOMAIN_ID', str(100 + os.getpid() % 100))
+    monkeypatch.setenv('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')
+    monkeypatch.setenv('RCUTILS_LOGGING_BUFFERED_STREAM', '0')
+    started = []
+
+    def start(*flags):
+        log_path = tmp_path / 'fake.log'
+        env = dict(os.environ)
+        # fake_controller imports rig_limits, installed next to it; here it is in src.
+        env['PYTHONPATH'] = os.pathsep.join(
+            [str(pathlib.Path(PLAY_DAT).resolve().parent), env.get('PYTHONPATH', '')])
+        log = open(log_path, 'w')
+        proc = subprocess.Popen(
+            [sys.executable, str(FAKE), *flags, '--ros-args', '-r', f'__ns:={NAMESPACE}'],
+            stdout=log, stderr=subprocess.STDOUT, env=env)
+        started.append((proc, log))
+        deadline = time.monotonic() + 10.0
+        while 'Fake controller ready' not in log_path.read_text():
+            assert proc.poll() is None, log_path.read_text()
+            assert time.monotonic() < deadline, 'fake_controller did not start'
+            time.sleep(0.05)
+        return log_path
+
+    yield start
+    for proc, log in started:
+        proc.send_signal(signal.SIGINT)
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        log.close()
+
+
+def play_file(tmp_path, *extra):
+    """Play short_file through main(); return the exit code and the record's lines."""
+    path = short_file(tmp_path)
+    code = pd.main(['play_dat', str(path), '--min-m', '-0.1', '--max-m', '0.1',
+                    '--max-velocity-mps', '0.54', *extra,
+                    '--ros-args', '-r', f'__ns:={NAMESPACE}'])
+    records = list(tmp_path.glob('a_played_*.txt'))
+    assert len(records) == 1
+    return code, record_lines(records[0])
+
+
+def goal_events(lines):
+    """[(run index, event), ...] from the record's run lines."""
+    return [(int(line.split()[1]), line.split()[3]) for line in lines if line.startswith('run ')]
+
+
+def test_play_goes_upright_then_plays_and_records_every_goal(tmp_path, fake_controller):
+    log_path = fake_controller()
+    code, lines = play_file(tmp_path)
+    assert code == 0
+    # 66: the upright call came from play_dat, before the first goal.
+    log = log_path.read_text()
+    upright_at = log.index("requester 'play_dat'")
+    assert upright_at < log.index('Accepted pregenerated goal')
+    assert log.count('Accepted pregenerated goal') == 2
+    # 59: the record says so too, in order.
+    assert lines.index('upright upright at 0.0000 m') < lines.index(
+        next(line for line in lines if line.startswith('file t0 ')))
+    assert sum(line.startswith('file t0 ') for line in lines) == 1
+    assert goal_events(lines) == [(0, 'sent'), (0, 'SUCCEEDED'), (1, 'sent'), (1, 'SUCCEEDED')]
+
+
+def test_refused_upright_stops_before_any_goal(tmp_path, fake_controller):
+    log_path = fake_controller('--refuse-upright')
+    code, lines = play_file(tmp_path)
+    assert code == 3
+    assert 'Accepted' not in log_path.read_text()
+    assert any(line.startswith('upright return_to_upright: status 2: ') for line in lines)
+    assert goal_events(lines) == []
+    assert not any(line.startswith('file t0 ') for line in lines)
+
+
+def test_ctrl_c_keeps_what_was_recorded(tmp_path, fake_controller, monkeypatch):
+    fake_controller()
+    goal = pd.PlayRecord.goal
+
+    def interrupted(self, run, event, wall_s):
+        if run.index == 0 and event == 'SUCCEEDED':
+            raise KeyboardInterrupt  # as if Ctrl-C came while run 0 was ending
+        goal(self, run, event, wall_s)
+
+    monkeypatch.setattr(pd.PlayRecord, 'goal', interrupted)
+    code, lines = play_file(tmp_path)
+    assert code == 130
+    assert goal_events(lines) == [(0, 'sent'), (0, 'CTRL-C')]
