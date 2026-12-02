@@ -2,7 +2,8 @@
 
 An HC-SR04 on an Arduino UNO R4 WiFi, read by `wave_probe_node` on an RPi4, publishes
 `probe_range` and, after a zero, `surface_elevation` (η) in the rig's namespace. It is the probe
-that stages 1 and 2 of [gain_estimation_sketch.md](gain_estimation_sketch.md) need.
+that stages 1 and 2 of [gain_estimation_sketch.md](gain_estimation_sketch.md) need. How to use
+it: [wave_probe/README.md](wave_probe/README.md).
 
 **Done and in the code** (why, in `git show 1c0794f:ultrasonic_probe_sketch.md` and
 `git show 1c0794f:wave_probe_node_sketch.md`): the firmware (`firmware/hcsr04_probe/`), the node
@@ -33,11 +34,11 @@ written.
 | # | What | Why now | Size |
 |---|---|---|---|
 | 1 | `probe_bag_to_csv` | The probe's bag into `transfer_function` with time 0 from `play_dat` (homework.md, item 4) | coded and tested; rig check left |
-| 2 | Run the probe as a service on the RPi4 | Today it is started by hand in a shell | 2 files + README |
+| 2 | Run the probe as a service on the RPi4 | Today it is started by hand in a shell | coded; install on the RPi4 after the rig |
 | 3 | The stamp creep | Phase (the gain sketch's *Later*) needs it; \|gain\| doesn't | investigation |
 | 4 | Checks left: latency floor, clocks, unplug, soak | Before the probe runs unattended | rig time |
 | 5 | Below 1.0 s and steep waves | Decide: WP1 there, or a correction | decision |
-| 6 | Docs | `wave_probe/README.md`; README *Lab computers*; TODO's sketch list | small |
+| 6 | Docs | `wave_probe/README.md`; README *Lab computers*; TODO's sketch list | done 2026-12-02 (uncommitted) |
 
 ## 1. `probe_bag_to_csv`
 
@@ -67,30 +68,61 @@ Below 1.0 s the probe reads 2–8 % low (*What it can do*): use WP1 there.
 
 ## 2. The probe as a service on the RPi4
 
-Not implemented: `rpi/probe.sh` and `rpi/probe@.service` don't exist yet.
+**Status (2026-12-02):** `rpi/probe.sh` (executable) and `rpi/probe@.service` written, and
+`rpi/README.md` has *The probe Pi*. Uncommitted, not yet installed: the RPi4 still has the flat
+rsynced copies, and the probe is started by hand for the rig test on 2026-12-03.
 
-**Where:** in `rpi/`, next to `soft_stop.sh` and `soft_stop@.service`. The RPi4 today has a
-flat `~/ros_ws/src/` (`wave_probe`, `wave_probe_interfaces`, rsynced), so it has no `rpi/`.
-**Recommended: clone the repo on the RPi4 as on the RPi5** and build only the probe
-(`colcon build --packages-select wave_probe_interfaces wave_probe`; delete the flat copies
-first, or colcon finds each package twice). Then the unit, the rule and the README arrive with
-`git pull`, and `probe.sh` can log the commit as `run.sh` does (TODO 59). The alternative,
-shipping both files inside `wave_probe`, keeps the rsync but puts the probe Pi's units in a
-different place from every other Pi's.
+**Left:** install on the RPi4 after the rig test (below), then item 4's unplug check through
+the unit.
 
-- **`rpi/probe.sh`:** source ROS and the workspace, check `ROS_DOMAIN_ID`, echo the commit,
-  then `exec ros2 run wave_probe wave_probe_node --ros-args -r __ns:=/wavemakers/$RIG_PI
-  --params-file <share>/config/wave_probe.yaml -p air_temp_c:=$AIR_TEMP_C`.
-- **`rpi/probe@.service`:** as `soft_stop@.service` (`User=%i`, `KillSignal=SIGINT`),
-  with `EnvironmentFile=/etc/default/probe` (`ROS_DOMAIN_ID`, `RIG_PI`, `AIR_TEMP_C`),
-  `Wants=`/`After=time-sync.target`, and `Restart=on-failure`: a USB unplug should not need a
-  person, and the probe moves nothing (the rig units use `Restart=no`).
-- **On the RPi4:** `sudo systemctl enable chrony-wait.service`, so `time-sync.target` waits
-  for the clock's first step.
-- **`rpi/README.md`, *The probe Pi*:** Ubuntu Server 24.04, ROS 2 Jazzy, the clone and build
-  above, the rule, `/etc/default/probe`, the service, wired Ethernet, and chrony (the RPi5
-  serves with `allow 192.168.1.0/24` and `local stratum 10`; it had `systemd-timesyncd`,
-  which can't serve).
+**Decided:** the repo is cloned on the RPi4 as on the RPi5, and only the probe is built. The
+unit, the rule and the README arrive with `git pull`, and `probe.sh` logs the commit as `run.sh`
+does (TODO 59). The instance (`%i`) is the Pi's user (`WP`), as on the rig Pis; the rig's
+namespace comes from `WAVEMAKER` in the env file, because on the RPi4 the user is not the
+wavemaker's name.
+
+Notes on the two files:
+
+- `air_temp_c:=21` arrives as an int; the node already accepts that (`dynamic_typing`).
+- `Restart=on-failure` and an `[Install]` section, unlike the rig units: the probe moves
+  nothing, so starting at boot and restarting after a crash need no person.
+- No `BindsTo=dev-wave_probe.device`: that would stop the unit on an unplug, and the node's own
+  reopen already handles it (item 4, check 3).
+
+### `/etc/default/probe` (on the RPi4, `sudoedit /etc/default/probe`)
+
+```bash
+# The same domain as /etc/default/wavemaker on the RPi5
+ROS_DOMAIN_ID=1
+WAVEMAKER=ladertanken
+# Optional; unset uses wave_probe.yaml's air_temp_c
+AIR_TEMP_C=20.3
+```
+
+### On the RPi4, once
+
+```bash
+# 1. Replace the flat copies with a clone (else colcon finds each package twice)
+cd ~/ros_ws/src && rm -rf wave_probe wave_probe_interfaces
+git clone git@github.com:Vebjorn-Steinsholt/hydrolab_rigs.git   # or https, as on the RPi5
+cd hydrolab_rigs && git checkout wave-probe
+cd ~/ros_ws && rm -rf build/wave_probe* install/wave_probe*
+colcon build --packages-select wave_probe_interfaces wave_probe
+
+# 2. The unit
+ls -l ~/ros_ws/src/hydrolab_rigs/rpi/probe.sh          # -rwxr-xr-x
+sudoedit /etc/default/probe                             # as above
+sudo systemctl enable chrony-wait.service               # so time-sync.target waits for chrony
+sudo cp ~/ros_ws/src/hydrolab_rigs/rpi/probe@.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now probe@WP
+journalctl -u probe@WP -f                               # the commit line, then the node's
+ros2 topic hz /wavemakers/ladertanken/probe_range       # ~20 Hz
+```
+
+After that, a recording is only `ros2 bag record` (item 1); the zero is the same service call
+as today. Stop the unit before running the node by hand (`sudo systemctl stop probe@WP`): two
+nodes can't share `/dev/wave_probe`.
 
 ## 3. The stamp creep
 
@@ -133,11 +165,10 @@ If false short readings (wall echoes) ever show, try 16.7 Hz (`PERIOD_US` 60000)
 
 ## 6. Docs
 
-- `wave_probe/README.md`, a short one: what the node does, its parameters, the line format, the
-  zero, and `probe_bag_to_csv`. Link it from this sketch and from `rpi/README.md`'s
-  *The probe Pi*.
-- README, *Lab computers*: the RPi4 and what it runs.
-- [TODO.md](TODO.md): list this sketch with the others, before gain model stage 1.
+Done 2026-12-02 (uncommitted): [wave_probe/README.md](wave_probe/README.md) (the node, its
+parameters, the line format, the zero, `probe_bag_to_csv`), linked from `rpi/README.md`'s
+*The probe Pi* and from README, *Lab computers* (the RPi4 and what it runs); TODO's sketch list
+brought up to date.
 
 ## Later
 

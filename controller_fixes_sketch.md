@@ -3,7 +3,7 @@
 The previous sketch (controller and driver fixes, items 20, 21, 22, 24, 25) is done and in the
 git history (`git show ca87b35:sketch.md`).
 
-**Status (2026-12-02):** section 1 is done (fix in `bf0d19b`, gtest uncommitted); the rig
+**Status (2026-12-02):** section 1 is done (fix in `bf0d19b`, gtest in `616cfa9`); the rig
 check is left. The other sections are not started. Checked against `9ac7b46` (2026-11-18). The code each section changes
 was unchanged then. The line numbers
 below are as of commit `05e2994` (2026-11-05) and are now a few lines off, for example 607-608
@@ -115,7 +115,7 @@ Check both cases on the rig after the fix (section 5).
 ## 1. Soft stop subscription in its own group (item 36)
 
 **Status (2026-12-02):** the fix is in (`bf0d19b`, `}, options);` in `on_configure()`), and so
-is the gtest `SoftStopServedDuringBlockingActivate` (`test_controller_node.cpp`, uncommitted):
+is the gtest `SoftStopServedDuringBlockingActivate` (`test_controller_node.cpp`, `616cfa9`):
 `FakeActuator::start_delay` of 1 s, transitions through `controller/change_state`, the default
 0.2 s timeout. It passes with the fix and failed 3 of 3 on a scratch build without it. All 55
 gtests pass. Left: the rig check (homework.md, rig step 2).

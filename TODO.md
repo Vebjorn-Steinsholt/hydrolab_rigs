@@ -9,10 +9,11 @@ Item numbers are shared with [COMMISSIONING.md](COMMISSIONING.md) (numbering res
 2026-10-06), so references such as "item 33" stay valid in both files; gaps in the numbering are
 the items kept there, and finished items, which are removed (see the git history).
 
-Designs for open items are in sketches, each linked from its items:
+Designs for open items are in sketches, each linked from its items. Sketches name the function
+or block each change goes in; line numbers are hints with their commit.
 
 - [controller_fixes_sketch.md](controller_fixes_sketch.md): 29, 30, 31, 32, 36.
-- [remaining_items_sketch.md](remaining_items_sketch.md): 19, 45, 49, 52, 55, 56, 58–65, with
+- [remaining_items_sketch.md](remaining_items_sketch.md): 19, 45, 49, 52, 55, 56, 58–61, 65, with
   the order to do them in, and why 43, 46, 50, 51 and 53 have no sketch.
 - [oscillator_centre_sketch.md](oscillator_centre_sketch.md): 54.
 - [gain_estimation_sketch.md](gain_estimation_sketch.md): the long-term follow-up to 43
@@ -20,8 +21,9 @@ Designs for open items are in sketches, each linked from its items:
 - [drive_correction_sketch.md](drive_correction_sketch.md): correcting one irregular run's drive
   signal from its recording, by iteration (no item yet).
 - [wave_probe_sketch.md](wave_probe_sketch.md): the HC-SR04 wave probe on a ROS topic, through
-  an Arduino and an RPi4, for gain model stage 1 (no item yet). The node is done; what is left,
-  in order: the bag → CSV export, the service, the stamp creep, the checks.
+  an Arduino and an RPi4, for gain model stage 1 (no item yet). The node, the bag → CSV export
+  and the service are coded (the export's check with `--played` and the service's install on the
+  RPi4 are left); then the stamp creep and the checks. Usage: [wave_probe/README.md](wave_probe/README.md).
 
 **Order of the sketches:**
 
@@ -65,10 +67,10 @@ Designs for open items are in sketches, each linked from its items:
   Lilletanken and mclab still carry placeholders: `drive_m_per_unit` 1.0, `drive_velocity_per_unit_per_s` 1/6, `drive_direction` 1 and `max_velocity_rpm: 100` which `rig_limits` turns into 600 m/s). Set them from each drive's scaling (item 19 in [COMMISSIONING.md](COMMISSIONING.md)); their `min_position_m` / `max_position_m` are no longer read and can go. Do *Rig-agnostic configuration* (Planned features) first: `wavemakers.launch.py` and `oscillator.launch.py` are near-duplicates, and each new rig would copy one again. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
 
 - [ ] **46. Vertical oscillator: tracking under changing loads.** (rig; drive tuning with the drive's owner, from about 2026-11-23)
-  Unloaded (2026-11-09) the slide follows with about 180 ms lag; the stroke reaches 97 % at a 2 s period and 90 % at 1 s, for any stroke: a first-order lag of about 77 ms plus about 100 ms delay ([COMMISSIONING.md](COMMISSIONING.md#vertical-oscillator-ladertanken)). The load changes between experiments (models, profiles, water resistance, depth), so one fixed correction cannot hold. Options: (1) a stiffer drive (Kv S-0-0104 = 1.0, acceleration feedforward S-0-0348 / P-0-1126 = 0); (2) record and report the measured motion with every run; (3) a calibration sweep per setup and a gain per period (the controller's gain table is wavemaker-only); (4) amplitude correction during the run. 1 and 2 first. To decide with the experimenters: must the slide reach the requested stroke, or is knowing what it did enough?
+  Unloaded (2026-11-09) the slide follows with about 180 ms lag; the stroke reaches 97 % at a 2 s period and 90 % at 1 s, for any stroke: a first-order lag of about 77 ms plus about 100 ms delay ([COMMISSIONING.md](COMMISSIONING.md#vertical-oscillator-ladertanken)). The load changes between experiments (models, profiles, water resistance, depth), so one fixed correction cannot hold. Options: (1) a stiffer drive (Kv S-0-0104 = 1.0, acceleration feedforward S-0-0348 / P-0-1126 = 0); (2) record and report the measured motion with every run; (3) a calibration sweep per setup and a gain per period (the controller's gain table is wavemaker-only); (4) amplitude correction during the run. 1 and 2 first. Decided 2026-12-02: knowing what it did is enough (the student uses the measured stroke), so option 3 is dropped (`oscillator_gain_sketch.md`).
 
 - [ ] **51. Vertical oscillator: the working values in the yaml.** (`oscillator_bringup/config/oscillator.yaml`, the `vertical` block; with the experimenters)
-  Travel, stroke, maximum speed and rest position are not yet known from the experiments; the yaml has ±0.2 m around 0 and, since 2026-11-24, 0.45 m/s (`max_velocity_rpm` 2700; 0.3 m/s from 2026-11-12, 0.1 m/s before, a placeholder from `cecf951`). The speed caps a sine's stroke at v·T/π (143 mm at 1 s, 286 mm at 2 s). The jerk limit does not: 3 → 6 m/s³ changed nothing (COMMISSIONING.md Test 5, 2026-11-25). The drive allows 1.6 m/s (S-0-0091 = 96 000 mm/min, [COMMISSIONING.md](COMMISSIONING.md#the-oscillator-drive-read-2026-11-06)), 4800 rpm at the motor with 20 mm/rev, but the MSK050C-0300's nameplate gives n_max 4700 min⁻¹ (read 2026-11-12), so the ceiling is ≈1.57 m/s (`max_velocity_rpm` 9400). Test 3 ([COMMISSIONING.md](COMMISSIONING.md#done)) passed up to 0.3 m/s (`max_velocity_rpm` 1800) with the naked load on 2026-11-12, Test 4 up to 0.45 m/s (2700) on 2026-11-24, rejection checked; the axis allows about 1.0 m/s (ball nut). The yaml now has 2700. Still to do: ask the experimenters for their fastest goal (π × stroke / period) and the strokes they want at short periods; lower `max_velocity_rpm` to about 1.2 × that goal if it is well below 0.4 m/s. Short periods lose stroke in the drive itself, not through the jerk limit: in 0x001B the drive's command is 90 % of the target at 1 s and 72 % at 0.6 s (COMMISSIONING.md, lag item in *Open*). The fix is the operating mode (0x000B, with the drive's owner) or a gain table (`oscillator_gain_sketch.md`). The experiments use 0.5-1.5 s, largest 55.7 mm amplitude at 0.5 s (0.70 m/s, 8.8 m/s²): COMMISSIONING.md Test 7. `max_goal_acceleration_mps2` and `min_period_s` stay 0 (no limit) until the loaded tests (item 46) show where the lag or the mechanics become a problem; then set them so the controller rejects a goal that is too steep instead of the drive rounding it off (the drive's own 20 m/s² limits every move today; decision 5 in `git show c6bba03:oscillator_sketch.md`).
+  Travel, stroke, maximum speed and rest position are not yet known from the experiments; the yaml has ±0.2 m around 0 and, since 2026-11-24, 0.45 m/s (`max_velocity_rpm` 2700; 0.3 m/s from 2026-11-12, 0.1 m/s before, a placeholder from `cecf951`). The speed caps a sine's stroke at v·T/π (143 mm at 1 s, 286 mm at 2 s). The jerk limit does not: 3 → 6 m/s³ changed nothing (COMMISSIONING.md Test 5, 2026-11-25). The drive allows 1.6 m/s (S-0-0091 = 96 000 mm/min, [COMMISSIONING.md](COMMISSIONING.md#the-oscillator-drive-read-2026-11-06)), 4800 rpm at the motor with 20 mm/rev, but the MSK050C-0300's nameplate gives n_max 4700 min⁻¹ (read 2026-11-12), so the ceiling is ≈1.57 m/s (`max_velocity_rpm` 9400). Test 3 ([COMMISSIONING.md](COMMISSIONING.md#done)) passed up to 0.3 m/s (`max_velocity_rpm` 1800) with the naked load on 2026-11-12, Test 4 up to 0.45 m/s (2700) on 2026-11-24, rejection checked; the axis allows about 1.0 m/s (ball nut). The yaml now has 2700. Still to do: ask the experimenters for their fastest goal (π × stroke / period) and the strokes they want at short periods; lower `max_velocity_rpm` to about 1.2 × that goal if it is well below 0.4 m/s. Short periods lose stroke in the drive itself, not through the jerk limit: in 0x001B the drive's command is 90 % of the target at 1 s and 72 % at 0.6 s (COMMISSIONING.md, lag item in *Open*). The only fix left is the operating mode (0x000B, with the drive's owner); the gain table is dropped (2026-12-02, `oscillator_gain_sketch.md`). The experiments use 0.5-1.5 s, largest 55.7 mm amplitude at 0.5 s (0.70 m/s, 8.8 m/s²): COMMISSIONING.md Test 7. `max_goal_acceleration_mps2` and `min_period_s` stay 0 (no limit) until the loaded tests (item 46) show where the lag or the mechanics become a problem; then set them so the controller rejects a goal that is too steep instead of the drive rounding it off (the drive's own 20 m/s² limits every move today; decision 5 in `git show c6bba03:oscillator_sketch.md`).
 
 - [ ] **61. Split `controller_node.cpp`.** (`rig_controller/src/controller_node.cpp`, `rig_controller/test/test_controller_node.cpp`)
   1483 lines, its test 2059. Items 29, 30, 36, 45 and 56 all touch it. Move the lifecycle, goal execution and soft stop / fault handling into their own files, with no change in behaviour; the existing tests must pass unchanged. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
@@ -120,15 +122,6 @@ Designs for open items are in sketches, each linked from its items:
 
 - [ ] **60. `test_driver` for the MGate driver: move its checks, delete the stub.** (`drivers/mgate5101_driver/tests/`, `CMakeLists.txt`)
   `test_driver` is left out of the build because it needs `stub_server.py`. Corrected 2026-11-18: the Modbus layer is still tested end-to-end, through `FakeMGate` (a real Modbus/TCP server) in `test_indradrive_actuator` and `test_controller_node`. Only three checks are `test_driver`'s alone: an out-of-area tag throws, writing an input throws, and straddling tags decode. Move them into `test_mapping`, then delete `test_driver.cpp` and `stub_server.py`. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
-
-- [ ] **62. Sketches name functions, not line numbers.** (the `*_sketch.md` files)
-  Line numbers go stale as soon as the code moves (`gain_estimation_sketch.md`, updated 2026-11-18). Name the function or block each change goes in, as `controller_fixes_sketch.md` does, with line numbers at most as a hint and their commit. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
-
-- [ ] **63. One entry point for the docs.** (`README.md`, the root `*.md`)
-  The root has seven guides and four sketches, and `LAB_PERSONNEL.md` overlaps README (configuration, motion files). Have README list every doc with one line on who it's for, or move the sketches to `docs/sketches/`. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
-
-- [ ] **64. Remove leftovers.** (`carriage_bringup/`, `.gitignore`)
-  The empty `carriage_bringup/launch/` (untracked); add `.pytest_cache/` to `.gitignore`; drop the `OPPSTART.md` and `drivers/mgate5101_driver/compile_commands.json` entries there if those files are gone for good. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).
 
 - [ ] **65. Lint the Python.** (`rig_controller/src/*.py`, `rig_web/scripts/`)
   `ruff`, and perhaps `mypy` on `motion_files.py`, which the other tools import, in the same hook or CI as item 58. Sketch: [remaining_items_sketch.md](remaining_items_sketch.md).

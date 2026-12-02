@@ -33,16 +33,15 @@ numbers and the code around each change. Each change names the function or block
 
 ## 59. Record which code played each run
 
-**Status (2026-12-02, uncommitted on top of `bf0d19b`): coded and tested; docs and the rig
-check to do.** In: `rig_limits.source_commit()` (moved from `motion_files`; `generate_waves`, `transfer_function`
+**Status (2026-12-02, committed in `616cfa9`): coded and tested; docs done 2026-12-02
+(uncommitted); the rig check to do.** In: `rig_limits.source_commit()` (moved from `motion_files`; `generate_waves`, `transfer_function`
 and `test_generate_waves` follow it), `run.sh` echoes `hydrolab_rigs <commit>` before the launch
 (`test_oscillator_centre` checks it), and `play_dat` writes `PlayRecord` from `main()`: header,
 `upright`, `file t0`, and per goal `sent` and its end (`SUCCEEDED`, `rejected`, `CTRL-C`, ...),
 closed in `finally`. Tests in `test_play_dat.py`: the record's header, lines readable before
 `close()`, `WARNING` first when dirty, `-2` for a second record in the same second, no record
 on `--dry-run`; against `fake_controller.py`, two runs give `sent`/`SUCCEEDED` each and one
-`file t0`, and Ctrl-C keeps run 0's `sent` and adds `CTRL-C`. Still to do: the *Docs* below,
-and the rig check (homework.md).
+`file t0`, and Ctrl-C keeps run 0's `sent` and adds `CTRL-C`. Still to do: the rig check (homework.md).
 
 **Problem.** `play_dat` writes nothing to disk, and the controller doesn't log its version. On
 2026-11-17 the late starts came from one version of `play_dat`, but no record of the session
@@ -74,214 +73,16 @@ says which version was on the Pi.
    possible: `motion_files` imports `play_dat` (`motion_files.py:48`), so the import would be
    circular.
 
-**Changes.** Line numbers at `1c0794f`.
+**The code:** `PlayRecord`, `wall_iso()` and `GOAL_STATUS` in `play_dat.py`, called from `play()`
+and `main()`; `source_commit()` in `rig_limits.py`; the commit line in `rpi/run.sh`. The
+changes and tests as sketched: `git show 616cfa9:remaining_items_sketch.md`, section 59.
 
-1. **`source_commit()`: from `motion_files.py:247-261` to `rig_limits.py`.** Paste it unchanged
-   and add `import subprocess` next to `import os` (`rig_limits.py:12`). Its `source_dir.txt`
-   lookup still works, because `rig_limits.py` is installed in the same `lib/` folder
-   (`CMakeLists.txt:84-91`). In `motion_files`, add `import rig_limits` and change
-   `write_record` (`:277`) to `rig_limits.source_commit()`.
-
-2. **`PlayRecord`: new, in `play_dat.py` after `print_table()` (ends at `:286`).** It needs no
-   ROS, so it can be tested on its own. Imports: `from datetime import datetime`, `import shlex`.
-
-   ```python
-   GOAL_STATUS = {4: 'SUCCEEDED', 5: 'CANCELED', 6: 'ABORTED'}
-
-
-   def wall_iso(t: float) -> str:
-       return datetime.fromtimestamp(t).astimezone().isoformat(timespec='milliseconds')
-
-
-   class PlayRecord:
-       """<stem>_played_<YYYYmmdd-HHMMSS>.txt next to the .dat; flushed after every line."""
-
-       def __init__(self, dat_path: str, argv: list[str], limits, lim: dict):
-           stem = os.path.splitext(dat_path)[0]
-           stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
-           for n in range(1, 100):                       # two plays in one second
-               self.path = f'{stem}_played_{stamp}{"" if n == 1 else f"-{n}"}.txt'
-               try:
-                   self._f = open(self.path, 'x')
-                   break
-               except FileExistsError:
-                   continue
-           self.commit = rig_limits.source_commit()
-           if self.commit.endswith('-dirty'):
-               self.line(f'WARNING      local changes on this computer: {self.commit}')
-           self.line(f'played       {datetime.now().astimezone().isoformat(timespec="seconds")}')
-           self.line(f'command      play_dat {shlex.join(argv[1:])}')
-           self.line(f'folder       {os.getcwd()}')
-           self.line(f'commit       {self.commit}')
-           self.line(f'namespace    {limits.namespace if limits else "-"}')
-           self.line(f'limits       upright {lim["upright_m"]} m, {lim["min_m"]}..{lim["max_m"]} m, '
-                     f'{lim["max_velocity_mps"]} m/s')
-
-       def line(self, text: str):
-           self._f.write(text + '\n')
-           self._f.flush()                               # a Ctrl-C keeps what was played
-
-       def file_t0(self, wall_s: float):
-           self.line(f'file t0      {wall_iso(wall_s)}  {wall_s:.3f}')
-
-       def goal(self, run, event: str, wall_s: float):
-           self.line(f'run {run.index:<3} {run.kind:<9} {event:<9} {wall_iso(wall_s)}')
-
-       def close(self):
-           self._f.close()
-   ```
-
-   The labels are padded to 13 characters, as in `motion_files.write_record`
-   (`motion_files.py:273-282`), so both records read the same way.
-
-3. **`play()`.** Line numbers here are in the working copy of 2026-12-01, with 66's changes and
-   `PlayRecord` already in (`play()` starts at `:376`); find each place by the unchanged lines
-   around it. Six insertions, top to bottom:
-
-   a. **`return_to_upright()` gives back its text** (`:354-373`), so the record can say why an
-      upright failed. Return `(code, text)` at each `return`:
-
-      ```python
-      -def return_to_upright(node) ->int:
-      +def return_to_upright(node) -> tuple[int, str]:
-      ...
-               node.get_logger().error('no return_to_upright service')
-      -        return 3
-      +        return 3, 'no return_to_upright service'
-      ```
-
-      and the same for the other three returns (`:368`, `:371`, `:373`), with the text that is
-      logged there.
-
-   b. **The signature** (`:376-377`):
-
-      ```python
-       def play(runs: list[Run], sample_interval_s: float, rig: str, ros_args: list[str],
-      -         limits=None) -> int:
-      +         limits=None, record=None) -> int:
-      ```
-
-   c. **Before the `try`** (`:387`):
-
-      ```python
-           goal_handle = None
-      +    current = None                  # the run whose goal is out, for the Ctrl-C line
-           try:
-      ```
-
-   d. **The upright call** (`:394-396`), replacing 66's three lines:
-
-      ```python
-               if limits is not None:
-                   cross_check_limits(node, limits)
-      -        code = return_to_upright(node)
-      +        code, text = return_to_upright(node)
-      +        if record:
-      +            record.line(f'upright      {text}')
-               if code:
-                   return code
-               t0_s, previous = None, None
-      ```
-
-   e. **Sending the goal** (`:413-417`):
-
-      ```python
-               goal.sample_interval = sample_interval_s
-               sent_s = time.monotonic()
-      +        sent_wall_s = time.time()
-               future = client.send_goal_async(goal)
-               if not on_timeline:                             # the timeline starts here
-                   t0_s = sent_s - run.start_sample * sample_interval_s
-      +            if record:
-      +                record.file_t0(sent_wall_s - run.start_sample * sample_interval_s)
-      +        if record:
-      +            record.goal(run, 'sent', sent_wall_s)
-               previous = run
-      +        current = run
-               rclpy.spin_until_future_complete(node, future)
-      ```
-
-      `file_t0` is inside the `if not on_timeline:` block: it is written every time `t0_s` is
-      set, not once.
-
-   f. **The two outcomes** (`:420-429`):
-
-      ```python
-               if goal_handle is None or not goal_handle.accepted:
-      +            if record:
-      +                record.goal(run, 'rejected', time.time())
-                   node.get_logger().error(f'run {run.index}: goal rejected, see the controller log')
-                   return 4
-      ...
-               status = response.status if response is not None else GoalStatus.STATUS_UNKNOWN
-      +        if record:
-      +            record.goal(run, GOAL_STATUS.get(status, str(status)), time.time())
-               if status != GoalStatus.STATUS_SUCCEEDED:
-      ```
-
-      The `...` is `:423-425` (`get_result_async` and the spin), unchanged.
-
-   g. **Ctrl-C** (`:432-436`):
-
-      ```python
-           except KeyboardInterrupt:
-               if goal_handle is not None:
-      +            if record:
-      +                record.goal(current, 'Ctrl-C', time.time())
-                   cancel = goal_handle.cancel_goal_async()
-      ```
-
-4. **`main()`** (`play_dat.py:525-528` at `1c0794f`; `:616-619` in the working copy), the last lines before `if __name__`.
-
-   ```python
-       if any(issues.values()):
-           print('not playing: fix the problems above (nothing moved)', file=sys.stderr)
-           return 1
-   -   return play(selected, sample_interval_s, args.rig, with_namespace(argv, limits), limits)
-   +   record = PlayRecord(args.file, argv, limits, lim)
-   +   if record.commit.endswith('-dirty'):
-   +       print(f'WARNING: local changes ({record.commit})', file=sys.stderr)
-   +   print(f'record {record.path}')
-   +   try:
-   +       return play(selected, sample_interval_s, args.rig, with_namespace(argv, limits),
-   +                   limits, record)
-   +   finally:
-   +       record.close()
-   ```
-
-   `--dry-run` (`:523-524`) and refused files return before this, so they write no record.
-
-5. **`rpi/run.sh:35`**, before the `exec` comment:
-
-   ```bash
-   +echo "hydrolab_rigs $(git -C "$HOME/ros_ws/src/hydrolab_rigs" describe --always --dirty --exclude='*' 2>/dev/null || echo unknown)"
-    # exec: systemd's SIGINT must reach ros2 launch, not bash.
-   ```
-
-   The `|| echo unknown` is inside `$( )`, so `set -eo pipefail` (`:2`) can't stop the script.
-
-**Tests** (`test_play_dat.py`). Without ROS:
-- `PlayRecord(tmp_path / 'a.dat', ...)` writes `commit` and one line per `goal()` call, readable
-  before `close()`.
-- With `monkeypatch.setattr(pd.rig_limits, 'source_commit', lambda: 'abc-dirty')`, the first
-  line starts with `WARNING`.
-- Two `PlayRecord`s in the same second get two paths (`-2` on the second).
-- `--dry-run` writes nothing: extend `test_main_dry_run_ok` (`:496`) with
-  `assert not list(tmp_path.glob('*_played_*'))`.
-
-With the fake controller (the fixture from 66):
-- Two runs give `sent` and `SUCCEEDED` for each, and one `file t0`.
-- Ctrl-C: patch `record.goal` to raise `KeyboardInterrupt` on run 0's `SUCCEEDED`; the file
-  still has run 0's `sent` line.
-
-**Docs.** README *Check and play*: where the record is and what it holds. rpi/README
-*Troubleshooting*: `journalctl -u wavemaker@ladertanken | grep hydrolab_rigs` shows the version
-that ran.
+**Docs** (done): README *Check and play*, *The record*; rpi/README *Troubleshooting*, *Which
+code ran*.
 
 ## 66. Upright before the first file goal; log the blend
 
-**Status (2026-12-02, uncommitted on top of `bf0d19b`): coded and tested; the rig check to
-do.** In: `play_dat.return_to_upright()` returns `(code, text)`, called in `play()` before the
+**Status (2026-12-02, committed in `616cfa9`): coded and tested; the rig check to do.** In: `play_dat.return_to_upright()` returns `(code, text)`, called in `play()` before the
 first goal, its text in the record's `upright` line; the blend log in `prepare_goal()`. Tests:
 `LogCapture` in `test_controller_node.cpp` (one blend line at 50 mm, none without a blend);
 in `test_play_dat.py` against `fake_controller.py`, the upright call (`requester 'play_dat'`)
@@ -310,139 +111,17 @@ later runs were on time. Nothing in the journal showed it: the controller logs n
    by the later checks doesn't leave a blend line in the journal.
 4. The blend stays: it is what keeps a goal from jumping when the flap is off its first position.
 
-**Changes.** Line numbers at `1c0794f` (the uncommitted 36 edit at `controller_node.cpp:628`
-shifts nothing).
-
-1. **`play_dat.py:61`**, constants:
-
-   ```python
-   SERVER_TIMEOUT_S = 5.0
-   +UPRIGHT_TIMEOUT_S = 60.0   # as RETURN_TIMEOUT_S in web_server.py
-   ```
-
-2. **`return_to_upright()`: new, in `play_dat.py`** between `goal_time_s()` (ends at `:302`)
-   and the `# ---- ROS (goals)` line. It returns the text too, for the record (59).
-
-   ```python
-   def return_to_upright(node) -> tuple[int, str]:
-       """Call the controller's return_to_upright once: (0 or 3, what to log and record)."""
-       import rclpy
-       from rig_interfaces.srv import ReturnToUpright
-       client = node.create_client(ReturnToUpright, 'return_to_upright')
-       if not client.wait_for_service(timeout_sec=SERVER_TIMEOUT_S):
-           text = 'no return_to_upright service'
-       else:
-           future = client.call_async(
-               ReturnToUpright.Request(requester='play_dat', tolerance=0.0))
-           rclpy.spin_until_future_complete(node, future, timeout_sec=UPRIGHT_TIMEOUT_S)
-           response = future.result()
-           if response is None:
-               text = f'no reply from return_to_upright in {UPRIGHT_TIMEOUT_S:.0f} s'
-           elif response.status != ReturnToUpright.Response.SUCCESS:
-               text = f'return_to_upright: status {response.status}: {response.message}'
-           else:
-               text = f'SUCCESS at {response.final_position:.4f} m'
-               node.get_logger().info(f'upright: {text}')
-               return 0, text
-       node.get_logger().error(text)
-       return 3, text
-   ```
-
-   The name is relative, so the `__ns` remap from `with_namespace()` applies, as for
-   `move_<rig>`.
-
-3. **`play()`, `play_dat.py:323-326`:**
-
-   ```python
-           if limits is not None:
-               cross_check_limits(node, limits)
-   +       code, text = return_to_upright(node)
-   +       if code:
-   +           return code
-           t0_s, previous = None, None
-   ```
-
-   (59 adds the record line here.) Nothing for `--dry-run`: `main()` returns at `:523-524`
-   before `play()`. A Ctrl-C during the call ends in the existing `except KeyboardInterrupt`
-   (`:365`) with 130, since `goal_handle` is still `None`; the controller finishes the short
-   return on its own.
-
-4. **`prepare_goal()`, `controller_node.cpp:842-852`:**
-
-   ```cpp
-         const double blend_duration = distance <= return_default_tolerance_m_ ? 0.0 :
-           std::max(
-           kQuinticPeakVelocityFactor * distance / return_max_velocity_mps_,
-           return_min_duration_s_);
-         pregenerated_.configure(goal.positions, goal.sample_interval, start_position, blend_duration);
-         if (!std::isfinite(pregenerated_.duration())) {
-           RCLCPP_WARN(get_logger(), "Pregenerated trajectory duration is not finite");
-           return false;
-         }
-   -     return accept_peak(pregenerated_.peak_velocity(), pregenerated_.peak_acceleration());
-   +     if (!accept_peak(pregenerated_.peak_velocity(), pregenerated_.peak_acceleration())) {
-   +       return false;
-   +     }
-   +     if (blend_duration > 0.0) {
-   +       RCLCPP_INFO(get_logger(), "Blending %.1f mm over %.1f s into the goal",
-   +         distance * 1e3, blend_duration);
-   +     }
-   +     return true;
-   ```
-
-**Tests.**
-- **Log capture**, `test_controller_node.cpp`, anonymous namespace. Build it once to keep every
-  line, not as the single `atomic<bool>` in controller_fixes_sketch section 1, since 36, 56, 45
-  and 66 all need it. The output handler is a plain function pointer, so the state is static:
-
-  ```cpp
-  struct LogCapture {
-    static inline std::mutex mutex;
-    static inline std::vector<std::string> lines;
-    static inline rcutils_logging_output_handler_t previous = nullptr;
-    LogCapture() { lines.clear(); previous = rcutils_logging_get_output_handler();
-                   rcutils_logging_set_output_handler(&handle); }
-    ~LogCapture() { rcutils_logging_set_output_handler(previous); }
-    static void handle(const rcutils_log_location_t * loc, int severity, const char * name,
-                       rcutils_time_point_value_t t, const char * format, va_list * args) {
-      va_list copy; va_copy(copy, *args);
-      char text[1024]; vsnprintf(text, sizeof text, format, copy); va_end(copy);
-      { std::lock_guard<std::mutex> lock(mutex); lines.emplace_back(text); }
-      previous(loc, severity, name, t, format, args);
-    }
-    static int count(const std::string & part) { /* lock, count lines containing part */ }
-  };
-  ```
-
-- Extend `PregeneratedGoalBlendsFromMeasuredPosition` (`:498`; flap at 0.30, goal from 0.25):
-  `count("Blending 50.0 mm") == 1`.
-- Extend `PregeneratedActionCompletesAndKeepsActuatorEnabled` (`:458`; flap and goal at 0.25):
-  `count("Blending") == 0`.
-- **`test_play_dat.py` needs a fake controller fixture.** `play()` has no tests today
-  (docstring, `:5-6`):
-
-  ```python
-  @pytest.fixture
-  def fake_controller(monkeypatch):
-      pytest.importorskip('rclpy')
-      monkeypatch.setenv('ROS_DOMAIN_ID', str(random.randint(100, 200)))
-      proc = subprocess.Popen([sys.executable, FAKE, '--ros-args', '-r', '__ns:=/t'])
-      yield ['--ros-args', '-r', '__ns:=/t']
-      proc.send_signal(signal.SIGINT)
-      proc.wait(10)
-  ```
-
-  - `play()` returns 0, and the fake's log shows `requester 'play_dat'` before the goal.
-  - A refused upright stops before any goal: the fake returns `BUSY` only while a goal runs,
-    so add a `--refuse-upright` flag to `fake_controller.py`, checked at the top of
-    `_return_to_upright` (`:160`). Expect exit code 3 and no goal sent.
+**The code:** `return_to_upright()` and `UPRIGHT_TIMEOUT_S` in `play_dat.py`; the blend log in
+`prepare_goal()` (`controller_node.cpp`); `LogCapture` in `test_controller_node.cpp`;
+`--refuse-upright` in `fake_controller.py`. The changes and tests as sketched:
+`git show 616cfa9:remaining_items_sketch.md`, section 66.
 
 **Check on the rig.** Restart the service, play a short file: the journal shows the upright
 call and no blend line, and `transfer_function` gives run 0 the same lag as the others.
 
 ## 67. Warn when the walk may have locked a period off
 
-**Done 2026-12-02 (uncommitted):** `late_by_run()` and `late_warning()` in `transfer_function.py`
+**Done 2026-12-02 (`616cfa9`):** `late_by_run()` and `late_warning()` in `transfer_function.py`
 warn when a run's `late` is outside −30..200 ms (`LATE_EARLY_S`, `LATE_MAX_S`), with a note when
 every run is regular. Not the TODO's step-between-runs rule: on check4 the steps were all below
 T/4. Warns on check4 run 1 (runs 1, 3–6), quiet on check3. Tests in `test_transfer_function.py`
@@ -450,7 +129,7 @@ T/4. Warns on check4 run 1 (runs 1, 3–6), quiet on check3. Tests in `test_tran
 
 ## 58. Run all tests automatically
 
-**Done 2026-12-02 (uncommitted):** `.githooks/pre-push` runs the Python tests of `rig_controller`,
+**Done 2026-12-02 (`616cfa9`):** `.githooks/pre-push` runs the Python tests of `rig_controller`,
 `rig_web` and `wave_probe` (408 in about 1 min from a fresh shell); `ament_add_pytest_test`
 registers `rig_controller`'s and `rig_web`'s in `colcon test`; LAB_PERSONNEL *Tests* says how to
 enable the hook (`git config core.hooksPath .githooks`, once per clone).
@@ -632,26 +311,12 @@ Also `drivers/mgate5101_driver/CMakeLists.txt`: the `install` line.
 
 ## 62–65. Housekeeping
 
-- **62. Sketches name functions.** No code. Say it in the TODO intro: "Sketches name the
-  function or block each change goes in; line numbers are hints with their commit." This
-  sketch follows it.
-- **63. Docs entry point.** In README *Contents*, a table with one line per doc and who it's
-  for:
-  - README: users;
-  - STARTUP: before each session;
-  - COMMISSIONING: rig history and checks;
-  - LAB_PERSONNEL: configuration and internals;
-  - OSCILLATOR: the sloshing rig;
-  - rpi/README and windows/README: the computers;
-  - TODO and `*_sketch.md`: open work.
-
-  Moving the sketches to `docs/sketches/` is optional. Their links from TODO.md and git
-  history (`git show <commit>:<path>`) would need the new path.
-- **64. Leftovers.**
-  - `rmdir carriage_bringup/launch carriage_bringup` (untracked, empty).
-  - Add `.pytest_cache/` to `.gitignore`.
-  - Drop the `.gitignore` entries `OPPSTART.md` and `drivers/mgate5101_driver/compile_commands.json`
-    (neither file exists).
+- **62. Sketches name functions.** Done 2026-12-02 (uncommitted): the sentence is in TODO's
+  intro.
+- **63. Docs entry point.** Done 2026-12-02 (uncommitted): README *Contents* has the table of
+  every document and who it is for. The sketches stay in the root.
+- **64. Leftovers.** Done 2026-12-02 (uncommitted): `carriage_bringup/` removed, `.pytest_cache/`
+  in `.gitignore`, the `OPPSTART.md` and `compile_commands.json` entries dropped.
 - **65. Lint the Python.**
   - `ruff check rig_controller/src rig_controller/test rig_web` with a `ruff.toml`:
     line length 100, the style the files already use, and rules `E,F,W,I,B`.

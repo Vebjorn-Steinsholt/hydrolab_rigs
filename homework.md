@@ -16,16 +16,16 @@ the rig*, step 1), and start each branch from that commit.
 
 | # | What | Sketch | Size | Why it can't change the rig test |
 |---|---|---|---|---|
-| A1 | **The probe as a service on the RPi4:** `rpi/probe.sh`, `rpi/probe@.service` | [wave_probe_sketch.md](wave_probe_sketch.md), item 2 | 2 files + README | New files; install them on the RPi4 after the rig, and start the probe by hand tomorrow |
-| A2 | **Docs:** TODO 59 (README *Check and play*: the `play_dat` record; rpi/README: `run.sh` logs the commit) and `wave_probe/README.md` | [remaining_items_sketch.md](remaining_items_sketch.md), section 59, *Docs*; [wave_probe_sketch.md](wave_probe_sketch.md), item 6 | ~15 + ~40 lines | Docs only |
-| A3 | **TODO 64, leftovers:** `rmdir carriage_bringup/launch carriage_bringup`; drop the `OPPSTART.md` and `drivers/mgate5101_driver/compile_commands.json` lines from `.gitignore` | [remaining_items_sketch.md](remaining_items_sketch.md), section 62–65 | 3 lines | No code |
-| A4 | **`stroke_gain`**, the oscillators' stroke gain tool: per run, the harmonic fit of setpoint and position from a bag, and the table to paste | [oscillator_gain_sketch.md](oscillator_gain_sketch.md), *Part C* | a new script; Claude writes the tests (synthetic bag) | A new tool; it reads bags and changes nothing that runs |
-| A5 | **TODO 62, 63, docs:** one sentence in TODO's intro (sketches name the function or block; line numbers are hints with their commit), and a table in README *Contents* with one line per doc and who it's for | [remaining_items_sketch.md](remaining_items_sketch.md), section 62–65 | ~20 lines | Docs only |
+| A1 | ~~**The probe as a service on the RPi4:** `rpi/probe.sh`, `rpi/probe@.service`~~ Done 2026-12-02 (uncommitted) | [wave_probe_sketch.md](wave_probe_sketch.md), item 2 | 2 files + README | New files; install them on the RPi4 after the rig, and start the probe by hand tomorrow |
+| A2 | ~~**Docs:**~~ Done 2026-12-02 (uncommitted): TODO 59 (README *Check and play*: the `play_dat` record; rpi/README: `run.sh` logs the commit) and ~~`wave_probe/README.md`~~ (done 2026-12-02) | [remaining_items_sketch.md](remaining_items_sketch.md), section 59, *Docs*; [wave_probe_sketch.md](wave_probe_sketch.md), item 6 | ~15 + ~40 lines | Docs only |
+| A3 | ~~**TODO 64, leftovers:**~~ Done 2026-12-02 (uncommitted): `rmdir carriage_bringup/launch carriage_bringup`; drop the `OPPSTART.md` and `drivers/mgate5101_driver/compile_commands.json` lines from `.gitignore` | [remaining_items_sketch.md](remaining_items_sketch.md), section 62–65 | 3 lines | No code |
+| A4 | ~~**`stroke_gain`**~~ Dropped 2026-12-02, with B3. The oscillators' stroke gain tool: per run, the harmonic fit of setpoint and position from a bag, and the table to paste | [oscillator_gain_sketch.md](oscillator_gain_sketch.md), *Part C* | a new script; Claude writes the tests (synthetic bag) | A new tool; it reads bags and changes nothing that runs |
+| A5 | ~~**TODO 62, 63, docs:**~~ Done 2026-12-02 (uncommitted): one sentence in TODO's intro (sketches name the function or block; line numbers are hints with their commit), and a table in README *Contents* with one line per doc and who it's for | [remaining_items_sketch.md](remaining_items_sketch.md), section 62–65 | ~20 lines | Docs only |
 
 ### B. On branches, merged after the rig test
 
 Each branch changes code that runs on the rig, so it stays off `wave-probe` until the rig test
-has passed. B1 and B3 both edit `controller_node.cpp`: merge B1 first and rebase B3 on it. B4 and B5 both edit `transfer_function.py`'s `analyse`: do B4 first (smaller), then rebase B5.
+has passed. B4 and B5 both edit `transfer_function.py`'s `analyse`: do B4 first (smaller), then rebase B5.
 Claude writes the tests for each. The B4 and B5 sketches were last checked against the code on
 2026-11-18, before 67 and the WP1 recalibration: have Claude check them again before starting.
 
@@ -33,7 +33,7 @@ Claude writes the tests for each. The B4 and B5 sketches were last checked again
 |---|---|---|---|---|
 | B1 | `controller-fixes` | **TODO 29** (`disable()` timeout), **30** (travel limits always declared), **31, 32** (bridge details, clean-up), **56** (log when soft stop messages resume), **45** (one line after `Driver fault:`), **55** (units in `Drive status`) | [controller_fixes_sketch.md](controller_fixes_sketch.md), sections 2–4; [remaining_items_sketch.md](remaining_items_sketch.md), sections 56, 45, 55 | small each, ~80 lines in all; needs its own rig check (controller_fixes_sketch section 5) |
 | B2 | `go-to-position` | **Go to position**, steps 1–4: the action, the trapezoidal profile (a pure function next to `wave_math`), the actuator methods, the action server | [TODO.md](TODO.md), *Planned features*, *Go to position* | large; step 2 alone (~60 lines) is a good first evening |
-| B3 | `oscillator-gain` | **Oscillator gain table**, Part A (rename `wavemaker_transfer_gain*` to `transfer_gain*`) and Part B (the table for oscillators) | [oscillator_gain_sketch.md](oscillator_gain_sketch.md), *Part A*, *Part B* | medium; Part A renames yaml keys, so the Pis' yaml changes with the merge |
+| B3 | ~~`oscillator-gain`~~ | **Dropped 2026-12-02:** the student accepts that the slide moves less than asked at short periods; a table would raise the commanded strokes and speeds, so some of their runs would be refused. Was: **Oscillator gain table**, Part A (rename `wavemaker_transfer_gain*` to `transfer_gain*`) and Part B (the table for oscillators) | [oscillator_gain_sketch.md](oscillator_gain_sketch.md), *Part A*, *Part B* | medium; Part A renames yaml keys, so the Pis' yaml changes with the merge |
 | B4 | `gain-model` | **Gain model, stage 0:** `transfer_function` also writes the raw error and the run's facts (change 1), and `gain_model.py`, a new offline tool that fits one smooth gain curve with error bars from all runs' outputs (change 2). Check: stage 0 on item38 run 3, 2026-11-17 and 2026-12-01 | [gain_estimation_sketch.md](gain_estimation_sketch.md), *Changes* 1–2, *Check* 1 | medium; `gain_model.py` is new, change 1 is ~10 lines |
 | B5 | `drive-correction` | **Drive correction:** split `analyse` into `measured_run` (change 1), split `irregular_signal` so the spectrum is available, with `generate_waves`' output unchanged (change 2), and `correct_drive.py`, new (change 3). Its first check is offline, on 2026-11-17 and 2026-11-18 runs | [drive_correction_sketch.md](drive_correction_sketch.md), *Changes* 1–3, *Check* 1 | large; changes 1 and 2 are refactors the existing tests guard |
 | B6 | `probe-clock` | **The probe's stamp creep:** a parameter (off by default) that logs the raw (`t_send`, arrival) pairs, and a script that replays `ClockFit` on them offline. Record with it after the rig | [wave_probe_sketch.md](wave_probe_sketch.md), item 3 | small; an investigation, the fix follows from it |
@@ -50,7 +50,7 @@ acquisition needs).
 
 **Not yet, even on a branch:** rig-agnostic configuration (*Planned features*) touches the
 controller, the bridge, the launch files, `run.sh` and `rig_web` at once, so it would collide
-with B1 and B3; start it after they are merged. Gain model stages 1 and 2 (`probe_gain`, live)
+with B1; start it after it is merged. Gain model stages 1 and 2 (`probe_gain`, live)
 build on B4. TODO 61 (split `controller_node.cpp`) waits until B1 is merged; TODO 65 (ruff)
 touches every Python file, so it goes last. TODO 49 needs no code yet: first the journal check
 in its section. The probe sketch's item 5 is a decision (WP1 below 1.0 s, or a correction, or

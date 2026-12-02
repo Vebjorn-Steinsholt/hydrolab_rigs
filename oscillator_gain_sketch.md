@@ -5,7 +5,13 @@ The wavemaker already has a gain table; the oscillator sends the stroke unchange
 rename the gain parameters to rig-neutral names (part A), apply the table to oscillators
 (part B), and measure the table properly with a new tool, `stroke_gain` (part C).
 
-**Status (2026-11-25): not started.** None of the changes below are in the code. Measurements:
+**Status (2026-12-02): dropped, all three parts.** The student accepts that the slide moves
+less than asked at short periods and uses the measured `oscillator_position` as the stroke. A
+table would raise the commanded strokes and speeds (the largest motion from 0.70 to about
+1.08 m/s, *Open*), so some of their runs would be refused. Kept as the record of the measured
+loss (*Problem*) and as the plan if an experiment ever needs the asked stroke reached.
+
+**Before that (2026-11-25): not started.** None of the changes below are in the code. Measurements:
 [COMMISSIONING.md](COMMISSIONING.md), Test 5, Test 6 and the lag item in *Open*.
 
 Line numbers are as of `wave-probe` on 2026-11-25 (`824088e`).
@@ -162,6 +168,8 @@ oscillator) nothing changes.
 - `test_generate_waves.py`: unchanged results after moving `transfer_gain()`.
 
 ## Part C: measuring the table
+
+**Dropped 2026-12-02,** with parts A and B (*Status*).
 
 ### The tool: `stroke_gain`
 

@@ -5,6 +5,3 @@ log/
 __pycache__/
 *.pyc
 .pytest_cache/
-
-drivers/mgate5101_driver/compile_commands.json
-OPPSTART.md

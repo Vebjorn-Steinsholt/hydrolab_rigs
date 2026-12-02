@@ -43,69 +43,13 @@ same file, and a vertical centre of 0.05 m is a valid but wrong sloshing centre 
    Alternative, later: take the upright from the running controller when it answers. That changes
    the rule "files are checked against the yaml", so decide separately.
 
-## Changes
+## The code
 
-1. **`oscillator_bringup/launch/oscillator.launch.py`.** Declare the argument, and build the
-   controller in an `OpaqueFunction`, as `wavemakers.launch.py` does, so an empty value can be left
-   out (a `ParameterValue` of `''` as a float fails):
-
-   ```python
-   from launch.actions import OpaqueFunction
-
-   def _controller(context):
-       overrides = {}
-       upright = context.launch_configurations['upright_position_m']
-       if upright:
-           overrides['upright_position_m'] = float(upright)
-       return [LifecycleNode(
-           package='rig_controller', executable='controller_node',
-           namespace=['oscillators/', LaunchConfiguration('oscillator')], name='controller',
-           parameters=[config_file, {'bond_timeout': bond_timeout}, overrides],
-           output='screen')]
-
-   # in generate_launch_description(), next to the other arguments:
-   DeclareLaunchArgument(
-       'upright_position_m', default_value='',
-       description='Centre of oscillation in m for this run; empty uses oscillator.yaml'),
-   # and in place of the controller's LifecycleNode:
-   OpaqueFunction(function=_controller),
-   ```
-
-   `config_file` and `bond_timeout` move to module level, or into `_controller`. The bridge,
-   manager, soft stop and web page are unchanged.
-
-2. **`rpi/run.sh`, the `oscillator)` case.** Pick the chosen oscillator's variable and log it, so
-   the journal says which centre a session ran with:
-
-   ```bash
-   oscillator)
-     osc="${OSCILLATOR:-sloshing}"
-     launch=(oscillator_bringup oscillator.launch.py)
-     args=(port:="${PORT:-8081}" oscillator:="$osc" soft_stop:=false)
-     upright_var="${osc^^}_UPRIGHT_M"           # VERTICAL_UPRIGHT_M or SLOSHING_UPRIGHT_M
-     if [[ -n "${!upright_var}" ]]; then
-       args+=(upright_position_m:="${!upright_var}")
-       echo "$upright_var=${!upright_var}: centre from /etc/default/oscillator, not oscillator.yaml"
-     fi
-     ;;
-   ```
-
-   The unit file is unchanged (`EnvironmentFile=/etc/default/oscillator` passes every line).
-
-3. **Nothing in the controller**, as decision 1. It already refuses a centre outside the travel at
-   configure (`upright_position_m must be within travel_minimum_m and travel_maximum_m`), and the
-   service then fails to start: the journal shows why.
-
-## Tests and docs (Claude)
-
-- `test_launch_soft_stop.py`'s pattern for the launch: with `upright_position_m:=0.05` the
-  controller gets the override; with it empty, no `upright_position_m` beyond the yaml's.
-- `run.sh` with a stub `ros2` (as `test_units_rto_min.py` stubs `ip`): `OSCILLATOR=vertical` with
-  `VERTICAL_UPRIGHT_M=0.05` passes `upright_position_m:=0.05`; `SLOSHING_UPRIGHT_M` is ignored
-  then; both empty pass nothing.
-- `rpi/README.md`: the two lines in the `/etc/default/oscillator` example; under *Oscillator → Use*,
-  changing the centre (edit, restart, *Return to upright* before the first wave, `play_dat
-  --upright-m`), and that a stroke must fit in 2 × (200 mm − |centre|) on the vertical.
+The `upright_position_m` launch argument and `_controller()` in
+`oscillator_bringup/launch/oscillator.launch.py`; the `oscillator)` case of `rpi/run.sh`
+(`VERTICAL_UPRIGHT_M` / `SLOSHING_UPRIGHT_M`); tests in `test_oscillator_centre.py`; docs in
+`rpi/README.md`, *Oscillator*. Nothing in the controller. The changes as sketched:
+`git show 616cfa9:oscillator_centre_sketch.md`.
 
 ## Check on the rig
 
