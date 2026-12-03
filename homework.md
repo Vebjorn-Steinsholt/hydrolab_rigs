@@ -4,8 +4,8 @@ The rig test passed 36, 59 and 66 on the rig. It failed in two analysis tools on
 (TODO 68, 69), and left one question about the gain table: today's 1.0 s control was 2–3 % below
 it. Results and open items: [rig_test_2026-12-03.md](rig_test_2026-12-03.md).
 
-**The next rig test (2026-12-04) is a quick one:** the gain table's day-to-day check only.
-Calibrate WP1, zero the probe, play `check5.dat` twice with a probe bag each time, and compare
+**The next rig test (2026-12-04, [rig_test_2026-12-04.md](rig_test_2026-12-04.md)) is a quick
+one:** the gain table's day-to-day check only. Calibrate WP1, zero the probe, play `check5.dat` twice with a probe bag each time, and compare
 with 12-01 and 12-03 (open item 1). It needs no new code: the Pis stay on `4728d8e`, so the
 0.6 s run plays 0.94, as on 12-03. Don't pull `30e5d70` onto the RPi5 before the gain runs.
 `controller_fixes`' rig check ([controller_fixes_sketch.md](controller_fixes_sketch.md),
@@ -40,7 +40,7 @@ Each branch changes code that runs on the rig. Claude writes the tests for each.
 | # | Branch | What | Sketch | Size |
 |---|---|---|---|---|
 | B1 | `controller_fixes` | **29–32 are coded** (`4c45298`, pushed; from `89ad9e4`). Left: rebase onto tonight's `wave-probe`; **56** (log when soft stop messages resume; see its 2026-12-03 note), **45** (one line after `Driver fault:`), **55** (units in `Drive status`); and 59's two cosmetic details in `play_dat`'s record (TODO 59), since the branch already edits `play_dat.py` | [controller_fixes_sketch.md](controller_fixes_sketch.md); [remaining_items_sketch.md](remaining_items_sketch.md), sections 56, 45, 55 | small each; its rig check (section 5) on a later rig day, not 12-04 |
-| B2 | `go-to-position` | **Go to position**, steps 1–4: the action, the trapezoidal profile (a pure function next to `wave_math`), the actuator methods, the action server | [TODO.md](TODO.md), *Planned features*, *Go to position* | large; step 2 alone (~60 lines) is a good first evening |
+| B2 | `go-to-position` | **Go to position**, steps 1–4: the action, the trapezoidal profile (a pure function next to `wave_math`), the actuator methods, the action server | [go_to_position_sketch.md](go_to_position_sketch.md) (from [TODO.md](TODO.md), *Go to position*) | large; step 2 alone (~60 lines) is a good first evening |
 | B4 | `gain-model` | **Gain model, stage 0:** `transfer_function` also writes the raw error and the run's facts (change 1), and `gain_model.py`, a new offline tool that fits one smooth gain curve with error bars from all runs' outputs (change 2) | [gain_estimation_sketch.md](gain_estimation_sketch.md), *Changes* 1–2, *Check* 1 | medium |
 | B5 | `drive-correction` | **Drive correction:** split `analyse` into `measured_run`, split `irregular_signal`, and `correct_drive.py`, new | [drive_correction_sketch.md](drive_correction_sketch.md), *Changes* 1–3 | large |
 | B6 | `probe-clock` | **The probe's stamp creep:** a parameter (off by default) that logs the raw (`t_send`, arrival) pairs, and a script that replays `ClockFit` on them offline | [wave_probe_sketch.md](wave_probe_sketch.md), item 3 | small; an investigation |

@@ -4,7 +4,8 @@ Export the probe's surface elevation from a bag as a CSV that transfer_function 
 
 The node's stamps (when the sound reached the water, on the RPi4's clock) are put on a uniform
 20 Hz grid, gaps are filled by interpolation and counted, and the result is resampled to the
-motion file's rate. With --played (play_dat's record), time 0 is the file's time 0.
+motion file's rate. With --played (play_dat's record), time 0 is the file's time 0, in a
+file_time_s column; the bag before it is kept at negative times.
 
     probe_bag_to_csv check5_probe -o probe.csv --played check5_played_20261202-101503.txt
 
@@ -29,6 +30,8 @@ LONG_GAP_S = 1.0              # report a gap this long even below MAX_GAP_SHARE
 ZERO_SPREAD_M = 0.0005        # warn when eta + range moves more than this in one bag
 ELEVATION_TYPE = 'wave_probe_interfaces/msg/SurfaceElevation'
 RANGE_TYPE = 'sensor_msgs/msg/Range'
+LEAD_STEP_S = 1.0             # the bag before file t0 is kept in whole seconds (TODO 69)
+FILE_TIME_COLUMN = 'file_time_s'   # the time column with --played; transfer_function reads it
 
 
 class Refused(Exception):
@@ -238,16 +241,20 @@ def export(args) -> int:
         if first_s > t0_s + 0.5 / PROBE_FREQUENCY_HZ:
             raise Refused(f'the bag starts {first_s - t0_s:.1f} s after the file; start '
                           'ros2 bag record before play_dat')
-        start_s, origin = t0_s, f'file t0 of {pathlib.Path(args.played).name}'
+        lead_s = max(0.0, np.floor((t0_s - first_s) / LEAD_STEP_S) * LEAD_STEP_S)
+        origin_s, start_s = t0_s, t0_s - lead_s
+        time_column, origin = FILE_TIME_COLUMN, f'file t0 of {pathlib.Path(args.played).name}'
         if last_end_s is not None and probe.t_s[-1] < last_end_s:
             print(f'warning: the bag ends {last_end_s - probe.t_s[-1]:.1f} s before the last '
                   f'goal ended (at {probe.t_s[-1] - t0_s:.1f} s on the file)')
     else:
-        start_s, origin = first_s, 'the first sample (no --played; find --offset-s by hand)'
-
+        origin_s = start_s = first_s
+        lead_s, time_column = 0.0, 'time_s'
+        origin = 'the first sample (no --played; find --offset-s by hand)'
     eta_grid, gap = to_grid(probe.t_s, probe.eta_m, start_s)
     share = float(gap.mean())
     long_s, long_at_s = longest_gap(gap, PROBE_FREQUENCY_HZ)
+    long_at_s -= lead_s
     gap_text = (f'{100 * share:.2f} % gaps, longest {long_s:.2f} s at {long_at_s:.1f} s'
                 if gap.any() else 'no gaps')
     if share > args.max_gap_share:
@@ -262,15 +269,15 @@ def export(args) -> int:
         if np.ptp(probe.zero_m) > ZERO_SPREAD_M:
             jumps = np.flatnonzero(np.abs(np.diff(probe.zero_m)) > 1e-6)
             changes = ', '.join(
-                f'{probe.zero_t_s[jump + 1] - start_s:.1f} s '
+                f'{probe.zero_t_s[jump + 1] - origin_s:.1f} s '
                 f'({probe.zero_m[jump]:.4f} -> {probe.zero_m[jump + 1]:.4f} m)'
                 for jump in jumps[:5])
             print(f'warning: the zero changed in the bag: {changes}')
 
     eta_out = resample(eta_grid, PROBE_FREQUENCY_HZ, args.rate_hz)
-    t_out = np.arange(len(eta_out)) / args.rate_hz
+    t_out = np.arange(len(eta_out)) / args.rate_hz - lead_s
     np.savetxt(args.output, np.column_stack([t_out, eta_out]), delimiter=',',
-               header='time_s,eta_m', comments='', fmt='%.4f,%.6f')
+               header=f'{time_column},eta_m', comments='', fmt='%.4f,%.6f')
 
     print(f'topic        {probe.topic}: {len(probe.t_s)} messages, '
           f'{probe.duplicates} duplicate stamps dropped')
@@ -278,8 +285,10 @@ def export(args) -> int:
     print(f'gaps         {gap_text}')
     print(f'zero         {zero_text}')
     print(f'first stamp  {wall(first_s)}')
-    print(f'time 0       {wall(start_s)}: {origin}')
-    print(f'wrote        {args.output}: {len(eta_out)} rows, {t_out[-1]:.1f} s')
+    print(f'time 0       {wall(origin_s)}: {origin}')
+    if lead_s:
+        print(f'before 0     {lead_s:.0f} s of the bag kept, at negative times')
+    print(f'wrote        {args.output}: {len(eta_out)} rows, {t_out[0]:.1f} to {t_out[-1]:.1f} s')
     return 0
 
 
@@ -289,7 +298,8 @@ def main(argv=None) -> int:
                     'transfer_function.')
     parser.add_argument('bag', help='the bag folder, or one .mcap file in it')
     parser.add_argument('-o', '--output', required=True, help='the CSV to write')
-    parser.add_argument('--played', help="play_dat's record: its file t0 becomes time 0")
+    parser.add_argument('--played', help="play_dat's record: its file t0 becomes time 0 "
+                                         '(file_time_s); the bag before it is kept')
     parser.add_argument('--topic', help='default: the only SurfaceElevation topic')
     parser.add_argument('--rate-hz', type=float, default=50.0,
                         help="the motion file's rate; default 50, as generate_waves writes")

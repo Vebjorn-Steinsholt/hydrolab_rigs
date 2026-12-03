@@ -92,8 +92,10 @@ ros2 bag record -s mcap -o check5_probe /wavemakers/ladertanken/surface_elevatio
 
 `probe_bag_to_csv` turns the bag into a CSV that `transfer_function` reads
 (`time_s,eta_m`): the stamps on a 20 Hz grid, short gaps interpolated and counted, resampled to
-the motion file's rate. With `--played` (`play_dat`'s record) time 0 is the motion file's
-time 0, so `transfer_function` needs no `--offset-s`.
+the motion file's rate. With `--played` (`play_dat`'s record) the time column is `file_time_s`:
+time 0 is the motion file's time 0, and the bag before it is kept at negative times, from a
+whole second (for `transfer_function`'s stillness check). `transfer_function` then finds every
+run with no `--offset-s`; given anyway, `--offset-s` is in file time (0: on time).
 
 ```bash
 ros2 run wave_probe probe_bag_to_csv check5_probe -o probe.csv \
@@ -106,7 +108,7 @@ ros2 run rig_controller transfer_function check5.dat ladertanken --run N --recor
 |---|---|
 | `bag` | The bag folder, or one `.mcap` file in it. |
 | `-o`, `--output` | The CSV to write (required). |
-| `--played` | `play_dat`'s record: its file t0 becomes time 0. Without it, time 0 is the first stamp. |
+| `--played` | `play_dat`'s record: its file t0 becomes time 0, in a `file_time_s` column, and the bag before it is kept. Without it, `time_s` from 0 at the first stamp. |
 | `--topic` | The elevation topic; default the only `SurfaceElevation` topic in the bag. |
 | `--rate-hz` | The output rate; default 50, as `generate_waves` writes. |
 | `--max-gap-share` | Refuse when more than this share of the grid is gaps; default 0.10. |

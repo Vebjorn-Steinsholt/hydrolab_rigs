@@ -314,9 +314,25 @@ def test_csv_is_what_transfer_function_reads(ros, tmp_path, capsys):
     assert np.isfinite(table).all()
 
     transfer_function = load_rig_controller('transfer_function')
-    step_s, channels = transfer_function.read_csv(str(output), lines)
+    step_s, channels, file_time_s = transfer_function.read_csv(str(output), lines)
     assert step_s == pytest.approx(0.02)
     assert list(channels) == ['eta_m']
+    assert file_time_s is None                  # no --played: the record keeps its own time
+
+
+def test_played_csv_is_on_the_file_time_for_transfer_function(ros, tmp_path):
+    t0_s = BAG_START_S + 12.3
+    bag = sine_bag(ros, tmp_path)
+    record = write_record(tmp_path, t0_s=t0_s)
+    output = tmp_path / 'probe.csv'
+    assert probe_export.main([str(bag), '-o', str(output), '--played', record]) == 0
+
+    lines, _ = read_output(output)
+    transfer_function = load_rig_controller('transfer_function')
+    step_s, channels, file_time_s = transfer_function.read_csv(str(output), lines)
+    assert step_s == pytest.approx(0.02)
+    assert list(channels) == ['eta_m']
+    assert file_time_s == pytest.approx(-12.0)
 
 
 def test_csv_keeps_the_sine_and_puts_time_0_on_the_first_sample(ros, tmp_path):
@@ -351,16 +367,18 @@ def test_fifteen_percent_nan_is_refused_without_a_file(ros, tmp_path, capsys):
 
 
 def test_played_puts_time_0_on_the_file_t0(ros, tmp_path):
-    t0_s = BAG_START_S + 2.0
+    t0_s = BAG_START_S + 2.5    # not 2.0: the first stamp's scatter would make that 1.9995 s
     bag = sine_bag(ros, tmp_path, start_s=BAG_START_S)
     record = write_record(tmp_path, t0_s=t0_s, events=((1, 'sent', t0_s),
                                                        (1, 'succeeded', t0_s + 50.0)))
     output = tmp_path / 'probe.csv'
     assert probe_export.main([str(bag), '-o', str(output), '--played', record]) == 0
-    _, table = read_output(output)
+    lines, table = read_output(output)
 
-    # The sample stamped t0 + 10 s lands on row 500 at 50 Hz.
-    assert table[500, 0] == pytest.approx(10.0)
+    # The bag's whole 2 s before t0 are kept: the sample stamped t0 + 10 s lands on row 600.
+    assert lines[0] == 'file_time_s,eta_m'
+    assert table[0, 0] == pytest.approx(-2.0)
+    assert table[600, 0] == pytest.approx(10.0)
     middle = (table[:, 0] > 2) & (table[:, 0] < 50)
     expected_m = sine(table[middle, 0] + t0_s, BAG_START_S)
     assert np.abs(table[middle, 1] - expected_m).max() < 0.0003
@@ -443,3 +461,57 @@ def test_bag_without_probe_range_says_so(ros, tmp_path, capsys):
     bag = sine_bag(ros, tmp_path)
     assert probe_export.main([str(bag), '-o', str(tmp_path / 'probe.csv')]) == 0
     assert 'zero         no probe_range in the bag' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- the bag before file t0 (69)
+
+def test_bag_before_t0_is_kept_from_a_whole_second(ros, tmp_path, capsys):
+    """2026-12-03: the bag starts 12.3 s before file t0; 12 s of it is kept, 0 is a row."""
+    t0_s = BAG_START_S + 12.3
+    bag = sine_bag(ros, tmp_path)
+    record = write_record(tmp_path, t0_s=t0_s)
+    output = tmp_path / 'probe.csv'
+    assert probe_export.main([str(bag), '-o', str(output), '--played', record]) == 0
+    assert 'before 0     12 s of the bag kept' in capsys.readouterr().out
+
+    lines, table = read_output(output)
+    time_s, eta_m = table[:, 0], table[:, 1]
+    assert lines[0] == 'file_time_s,eta_m'
+    assert time_s[0] == pytest.approx(-12.0)
+    assert time_s[600] == 0.0                   # written as 0.0000: a row on file t0
+    assert np.diff(time_s) == pytest.approx(0.02, abs=1e-9)
+    inside = (time_s > -10) & (time_s < 45)     # the sine's phase on the file's time
+    expected_m = sine(time_s[inside] + t0_s, BAG_START_S)
+    assert np.abs(eta_m[inside] - expected_m).max() < 0.0003
+
+
+def test_bag_starting_at_t0_keeps_nothing_before(ros, tmp_path, capsys):
+    """The bag's first stamp just after t0, within half a sample: time 0 is the first row."""
+    t0_s = BAG_START_S - 0.01
+    bag = sine_bag(ros, tmp_path)
+    record = write_record(tmp_path, t0_s=t0_s)
+    output = tmp_path / 'probe.csv'
+    assert probe_export.main([str(bag), '-o', str(output), '--played', record]) == 0
+    assert 'before 0' not in capsys.readouterr().out
+    lines, table = read_output(output)
+    assert lines[0] == 'file_time_s,eta_m'
+    assert table[0, 0] == 0.0
+
+
+def test_gap_and_zero_change_are_reported_after_t0(ros, tmp_path, capsys):
+    """At the bag's 30 s and 35 s: 17.7 s and 22.7 s after file t0, not after the grid's start."""
+    t0_s = BAG_START_S + 12.3
+    stamps_s = probe_stamps(1200)
+    zero_m = np.full(1200, ZERO_M)
+    zero_m[700:] += 0.005
+    keep = np.ones(1200, dtype=bool)
+    keep[600:625] = False                       # 1.25 s missing: reported as the longest gap
+    bag = write_bag(ros, tmp_path / 'probe_bag', stamps_s[keep],
+                    sine(stamps_s[keep], BAG_START_S), zero_m=zero_m[keep])
+    record = write_record(tmp_path, t0_s=t0_s)
+    assert probe_export.main([str(bag), '-o', str(tmp_path / 'probe.csv'),
+                              '--played', record]) == 0
+    printed = capsys.readouterr().out
+    gap_at_s = float(printed.split('longest ')[1].split(' s at ')[1].split(' s')[0])
+    assert gap_at_s == pytest.approx(30.0 - 12.3, abs=0.1)
+    assert 'the zero changed in the bag: 22.7 s (0.5000 -> 0.5050 m)' in printed

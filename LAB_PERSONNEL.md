@@ -269,6 +269,12 @@ a second over a 17-minute session). So it:
    (at least 180 s of them; otherwise the drift is *not measured* and taken as 0), and reads the
    analysed run at the record times this gives.
 
+A probe CSV from `probe_bag_to_csv --played` (time column `file_time_s`,
+[wave_probe/README.md](wave_probe/README.md)) is already on the file's time: there is no anchor,
+the walk starts at file time 0, and `offset`, `runs` and `--offset-s` are in file time (about the
+drive's lag, 0.1–0.2 s, when on time). If the walk leaves its window there, the RPi4's clock is
+off the RPi5's: compare `chronyc tracking` on both.
+
 It prints a row per period of the yaml's gain table, with the measured gain, its ±, the
 coherence and the table's value (and with the draw wire also the drive's and the water's part),
 then a summary: where the run is, the window, the averages and the checks. It writes:
@@ -286,7 +292,7 @@ then a summary: where the run is, the window, the averages and the checks. It wr
 | `--depth-m` | The measured depth (required: no default from the yaml) |
 | `--probe-scale`, `--stroke-scale` | To metres: `0.001` for a channel in mm; negative flips the sign |
 | `--stroke`, `--stroke-height-m` | The draw wire's channel and its height above the floor (together) |
-| `--offset-s` | This run's start in the record less its start in the file, in seconds (the `offset` line), when the anchor or the walk can't find it. Skips both; the drift then comes from this run's own pieces |
+| `--offset-s` | This run's start in the record less its start in the file, in seconds (the `offset` line), when the anchor or the walk can't find it. Skips both; the drift then comes from this run's own pieces. On a `file_time_s` probe CSV: how late the run started on the file |
 | `--drift-ppm` | catman's clock against the Pi's, when it can't be fitted; `0` with `--offset-s` is one offset for the run |
 | `--segment-s 40` | Welch segment length; longer resolves finer, with a larger ± |
 | `--smooth-hz 0.05` | Average over the beach reflection's ripple; `0` for the raw gain |
@@ -342,6 +348,9 @@ then a summary: where the run is, the window, the averages and the checks. It wr
   (TODO 43).
 - A run whose start moved more than 0.4 periods from the run before (a goal started very late)
   is refused, naming the run: give `--offset-s` for it.
+- On a `file_time_s` probe CSV, a clock error between the two Pis is refused only when it puts
+  the first run's lag between two of its wave crests. Otherwise the walk locks a whole period
+  off, and only the `late` warning shows it (a regular file of one period: nothing does).
 
 ## Interfaces
 

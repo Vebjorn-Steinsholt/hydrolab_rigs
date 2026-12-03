@@ -190,8 +190,10 @@ def test_cut_short_file_is_refused(tmp_path):
 @pytest.mark.parametrize('suffix', ['.BIN', '.bin'])
 def test_read_record_takes_a_bin(tmp_path, suffix):
     channels = three_channels()
-    dt, values = ttf.tf.read_record(write_catman_bin(tmp_path / f'r{suffix}', channels))
+    dt, values, file_time_s = ttf.tf.read_record(write_catman_bin(tmp_path / f'r{suffix}',
+                                                                  channels))
     assert dt == pytest.approx(DT_S, rel=1e-12)
+    assert file_time_s is None                  # catman keeps its own time
     np.testing.assert_array_equal(values['WP1'], channels['WP1'])
 
 
