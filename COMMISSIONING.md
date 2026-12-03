@@ -98,7 +98,7 @@ behind the wavemaker's drive since 2026-11-10). What to code, and why:
 - [Procedures](#procedures): monitor, brake, test move, dry run, fault timeout, recorded runs
 - [Test 5: jerk S-0-0193 above 3 m/s³](#test-5-jerk-s-0-0193-above-3-ms³-done-2026-11-25)
 - [Test 6: speed-cap margin](#test-6-speed-cap-margin-done-2026-11-25)
-- [Test 7: speed up to 0.7 m/s](#test-7-speed-up-to-07-ms-planned)
+- [Test 7: speed up to 0.7 m/s](#test-7-speed-up-to-07-ms-done-2026-11-25)
 - [Backups](#backups-usb-stick-laderschtic)
 
 Tests 1-3, the log of 2026-11-09/10 and the PROFIBUS diagnosis (2026-11-06/09) are done; their
@@ -158,12 +158,12 @@ Every time: [STARTUP.md, *Oscillator*](STARTUP.md#oscillator-ladertanken).
 - Test 3, the speed limit (passed 2026-11-12, naked load): up to 0.257 m/s and ±122.5 mm the
   stroke stayed at 97.3 % (2 s) and 98.8 % (3 s), lag 160-180 ms, no drive error. 0.3 m/s
   (`max_velocity_rpm` 1800) is safe to use; the axis allows about 1.0 m/s (ball nut). Raised to
-  0.45 m/s by Test 4. TODO 51.
+  0.45 m/s by Test 4 and to 0.717 m/s by Test 7. TODO 51.
 - Test 4, speed above 0.3 m/s (passed 2026-11-24, naked load, checked visually with the
   mechanic, no bags): every run of levels 1-3 (`max_velocity_rpm` 1800, 2400, 2700; up to
   0.36 m at 2.7 s, 0.42 m/s, 2.3 m/s³) without a drive error, new vibration or noise; the
-  rejection check at 2700 (0.36 m at 2.4 s, 0.47 m/s) was rejected. The yaml now has 2700
-  (0.45 m/s). At the time, faster goals were thought to be capped by the 3 m/s³ jerk
+  rejection check at 2700 (0.36 m at 2.4 s, 0.47 m/s) was rejected. The yaml then had 2700
+  (0.45 m/s); 4300 (0.717 m/s) since Test 7. At the time, faster goals were thought to be capped by the 3 m/s³ jerk
   limit (S-0-0193); Test 5 showed it has no measurable effect, and Test 7 goes above 0.45 m/s. The installed
   `oscillator.yaml` is a symlink to `src` since 2026-11-24 (`colcon build --packages-select
   oscillator_bringup --symlink-install`), so a yaml change needs only a service restart.
@@ -630,7 +630,7 @@ jerk (Test 5). What is left is the loop or the drive's interpolation itself, or 
 age on the bus: the oscilloscope check in *Open* (S-0-0258, S-0-0047, S-0-0051 during run F)
 decides it. Mechanic: _note here_.
 
-### Test 7: speed up to 0.7 m/s (planned)
+### Test 7: speed up to 0.7 m/s (done 2026-11-25)
 
 **Question:** can the rig do the experiments' largest motion, 55.7 mm amplitude at 0.5 s
 (0.70 m/s, 8.8 m/s², 110 m/s³; asked 2026-11-25)? Two parts in today's drive mode (0x001B):
@@ -769,6 +769,8 @@ If the slide then reaches close to 100 %, B5 is the experiments' motion at full 
 mechanics see the full 0.70 m/s and 8.8 m/s² for the first time, so start from B1.
 
 **Afterwards:**
+- Done 2026-12-03: 4300 kept (0.717 m/s, above the experiments' 0.70 m/s), committed from the PC
+  in `30e5d70`; the RPi5 had run it since the test.
 - Set `max_velocity_rpm` to the highest step that passed (A3 and B5 passed: 4300), or back:
 
 ```bash
