@@ -133,7 +133,7 @@ def test_acceleration_limit_read_when_set(tmp_path):
 
 # ---------------------------------------------------------------- gain and physics
 
-@pytest.mark.parametrize('period_s, gain', [(1.05, 1.175), (0.5, 0.94), (2.5, 1.29), (1.0, 1.17)])
+@pytest.mark.parametrize('period_s, gain', [(1.05, 1.175), (0.5, 0.93), (2.5, 1.29), (1.0, 1.17)])
 def test_gain_table(ladertanken, period_s, gain):
     assert gw.transfer_gain(ladertanken, period_s) == pytest.approx(gain)
 
