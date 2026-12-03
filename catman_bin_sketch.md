@@ -200,7 +200,7 @@ def read_record(path: str) -> tuple[float, dict[str, np.ndarray]]:
     with open(path, newline='', encoding='cp1252') as f:
 ```
 
-**If A1 (TODO 68, 69) is in first**, `read_record()` returns three values; the BIN line is then
+**If TODO 68 and 69 are in first** ([probe_file_time_sketch.md](probe_file_time_sketch.md)), `read_record()` returns three values; the BIN line is then
 `return (*read_catman_bin(path), None)`: catman's time is its own, as for the ASC.
 
 `--record`'s help (line 771): `'catman binary (.BIN), its ASCII export (.ASC) or CSV'`.
