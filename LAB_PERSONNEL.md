@@ -232,10 +232,13 @@ yaml's table; it doesn't change the yaml. The design and its decisions are in th
 - The `.dat` and its run table, from `generate_waves`. Files made before 2026-11-13 have no
   `ramp_s` column and are refused: generate the file again from its test matrix and its
   `.txt`'s depth. The seeds are fixed, so the motion is the same.
-- A catman record of the whole file: an ASCII export (`.ASC`, read with its channel names and
-  `dt`), or a CSV with a time column in seconds and one column per channel. At least the wave
-  probe; best also the flap's draw wire (`WM_Position`), which splits the gain into the drive's
-  part and the water's part.
+- A catman record of the whole file: the `.BIN` as catman saves it (straight from the stick, no
+  export), its ASCII export (`.ASC`), or a CSV with a time column in seconds and one column per
+  channel. From the `.BIN` and the `.ASC` it reads the channel names and `dt`. A `.BIN` from
+  another catman version (not file version 5012), or with values stored as integers, is
+  refused: export that record to `.ASC`. So is a `.BIN` cut short (catman closed before it
+  finished writing). At least the wave probe; best also the flap's draw wire (`WM_Position`),
+  which splits the gain into the drive's part and the water's part.
 - Still water before the first run, the probe's distance from the flap, the measured water
   depth, and the draw wire's height above the tank floor.
 - **WP1's scaling checked in catman** before the session: the channel must use the sensor
@@ -243,7 +246,7 @@ yaml's table; it doesn't change the yaml. The design and its decisions are in th
 
 ```bash
 ros2 run rig_controller transfer_function item38.dat ladertanken --run 3 \
-    --record item38.ASC --probe WP1 --probe-distance-m 3.0 \
+    --record item38.bin --probe WP1 --probe-distance-m 3.0 \
     --stroke WM_Position --stroke-scale -1.342 --stroke-height-m 1.375 \
     --depth-m 0.98 -o item38_run3_tf --plot
 ```
@@ -278,7 +281,7 @@ then a summary: where the run is, the window, the averages and the checks. It wr
 | Option | Use |
 |---|---|
 | `--run N` | The run, as numbered in the run table (required) |
-| `--record`, `--probe` | The record (`.ASC` or `.csv`) and the probe's channel name (required) |
+| `--record`, `--probe` | The record (`.BIN`, `.ASC` or `.csv`) and the probe's channel name (required) |
 | `--probe-distance-m` | The probe's distance from the flap (required) |
 | `--depth-m` | The measured depth (required: no default from the yaml) |
 | `--probe-scale`, `--stroke-scale` | To metres: `0.001` for a channel in mm; negative flips the sign |

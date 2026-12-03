@@ -85,6 +85,24 @@ or block each change goes in; line numbers are hints with their commit.
 
 ## Low
 
+- [ ] **71. Split `rig_controller` into more packages, in one refactor.** (`rig_controller/`; no sketch yet)
+  Decided 2026-12-03: postponed; until then new code goes where its sketch says (e.g. 70's `catman_bin.py` in `rig_controller`), not in a package of its own.
+  Suggested split (imports as of `481d695`):
+
+  | Package | What goes in | Depends on | Runs on |
+  |---|---|---|---|
+  | `rig_actuators` (C++ library, new) | `actuator.hpp`, `drive_scale.hpp`, `indradrive_actuator.*`, `linmot_actuator.*`; tests `test_indradrive_actuator`, `test_linmot_actuator`, `fake_mgate.hpp` | `mgate5101_driver`, `linmot_serial_driver`, `rclcpp_lifecycle` | Pis |
+  | `rig_controller` (what stays) | `controller_node`, `bridge_node`, `wave_math.*`, `wave_trajectory.*`, `fake_controller.py`; their tests | `rig_actuators`, `rig_interfaces` | Pis |
+  | `rig_motion` (Python, new) | `rig_limits`, `motion_files`, `play_dat`, `generate_waves`, `generate_oscillations`; their tests | numpy, yaml | laptop and Pis |
+  | `rig_analysis` (Python, new) | `transfer_function`, `catman_bin` (70), `wave_probe`'s `probe_bag_to_csv` | `rig_motion`, scipy, `rosbag2_py` | laptop |
+  | `soft_stop` (optional) | `soft_stop.py`, `test_soft_stop.py`, `test_launch_soft_stop.py` | gpiozero, `rclpy` | Pis |
+
+  - The actuators get their own package, not a place in `drivers/`: the drivers depend on `ament_cmake` only (no ROS), and the actuators are lifecycle-node adapters.
+  - `rig_motion` is the shared base: `play_dat`, `motion_files`, the generators and `transfer_function` all import `rig_limits`, and `transfer_function` imports `play_dat` and `generate_waves`. It has to be a real Python package (`ament_cmake_python`, imported as `rig_motion.play_dat`), the first in the repository; today every package installs modules flat into `lib/<pkg>` and finds them next to the script. The tests' load-by-path from `src/` changes with it, including `wave_probe/test/test_probe_bag_to_csv.py`'s `load_rig_controller()`.
+  - `rig_analysis` keeps scipy and the bag reader off the Pis; `wave_probe` then holds only the node, `probe_serial` and their tests.
+  - `ros2 run rig_controller play_dat|generate_waves|transfer_function|soft_stop` changes package: the docs (README, LAB_PERSONNEL, STARTUP, rpi/README), `rpi/soft_stop.sh`, the launch files (`wavemakers.launch.py`, `lab.launch.py`, `oscillator.launch.py`, `rig_web`'s `demo.launch.py`) and `exec_depend`s follow.
+  - Order: `rig_motion` first (it settles the Python package layout the others use), then `rig_analysis`, then `rig_actuators` (independent of the Python).
+
 - [ ] **70. `transfer_function` reads catman's `.BIN` directly.** (`rig_controller/src/catman_bin.py`, new; `transfer_function.py` `read_record()`) Sketch: [catman_bin_sketch.md](catman_bin_sketch.md).
   Saves the ASCII export after each run. Based on `catmanreader.py` (D. Kristiansen, NTNU, 2019), rewritten: it fails on 64-bit Linux (`struct` `"l"` is 8 bytes) and has no licence. Checked 2026-12-03 on the stick's four BINs (all version 5012, 8-byte floats, dt 5 ms): `check5.BIN` equals `check5.ASC` within its rounding, and `transfer_function` gives identical results from either.
 

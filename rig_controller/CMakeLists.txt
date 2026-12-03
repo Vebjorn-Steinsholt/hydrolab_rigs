@@ -86,7 +86,7 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/source_dir.txt
 )
 
 # Imported by play_dat and the generators; the programs are installed without .py.
-install(FILES src/play_dat.py src/rig_limits.py src/motion_files.py src/generate_waves.py
+install(FILES src/play_dat.py src/rig_limits.py src/motion_files.py src/generate_waves.py src/catman_bin.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

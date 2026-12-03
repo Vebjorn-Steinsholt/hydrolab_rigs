@@ -17,6 +17,7 @@ import shlex
 import sys
 
 # One group, alphabetical (ament_flake8's import order treats the local modules as third party).
+from catman_bin import read_catman_bin
 import generate_waves as gw
 import numpy as np
 import play_dat
@@ -65,8 +66,11 @@ def read_record(path: str) -> tuple[float, dict[str, np.ndarray]]:
     """
     Return the sample interval [s] and {channel name: values} of a record.
 
-    catman's ASCII export (first line HBM_CATMAN_DATAFILE...) or a CSV with time [s] first.
+    catman's binary file (.BIN), its ASCII export (first line HBM_CATMAN_DATAFILE...) or a CSV
+    with time [s] first.
     """
+    if path.lower().endswith('.bin'):
+        return read_catman_bin(path)
     with open(path, newline='', encoding='cp1252') as f:
         lines = f.read().splitlines()
     if lines and lines[0].startswith('HBM_CATMAN_DATAFILE'):
