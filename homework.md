@@ -20,8 +20,9 @@ sketch), and start each branch from that commit.
 | # | What | Sketch | Size | Why it can't change the rig test |
 |---|---|---|---|---|
 | A1 | **TODO 68 and 69, together:** `probe_bag_to_csv --played` writes a `file_time_s` column and keeps the bag before `file t0`; `transfer_function` skips the anchor search on such a record and starts the walk at the file time | [probe_file_time_sketch.md](probe_file_time_sketch.md), *Changes* 1–3 | ~45 lines in two files; Claude writes the tests (10) and the docs | Both tools run only on the laptop; nothing on the Pis changes. Its *Check* runs on today's data, no rig needed |
+| A2 | **TODO 70:** `transfer_function` reads catman's `.BIN`: `catman_bin.py`, new, and one line in `read_record()` | [catman_bin_sketch.md](catman_bin_sketch.md), *Changes* 1–3 | ~110 lines, the reader written out in the sketch and run on today's files; Claude writes the tests (8) and the docs | `transfer_function` runs only on the laptop. Its *Check* runs on `check5.BIN`, no rig needed |
 
-A1 first: the probe's end-to-end check is one of the next rig test's passes, and the check on
+A1 first, A2 after it (both edit `read_record()`): the probe's end-to-end check is one of the next rig test's passes, and the check on
 today's data tells you before the rig whether it works.
 
 ### B. On branches, merged after their rig check

@@ -17,6 +17,7 @@ or block each change goes in; line numbers are hints with their commit.
   the order to do them in, and why 43, 46, 50, 51 and 53 have no sketch.
 - [oscillator_centre_sketch.md](oscillator_centre_sketch.md): 54.
 - [probe_file_time_sketch.md](probe_file_time_sketch.md): 68, 69.
+- [catman_bin_sketch.md](catman_bin_sketch.md): 70.
 - [gain_estimation_sketch.md](gain_estimation_sketch.md): the long-term follow-up to 43
   (*Transfer function from every run*).
 - [drive_correction_sketch.md](drive_correction_sketch.md): correcting one irregular run's drive
@@ -83,6 +84,9 @@ or block each change goes in; line numbers are hints with their commit.
   2026-12-03 check5 ([rig_test_2026-12-03.md](rig_test_2026-12-03.md)): `probe.csv` from `probe_bag_to_csv --played`, `check5.dat` = 0.6 s × 30 then 1.0 s × 15. With no `--offset-s`, the anchor on run 0 (0.6 s) landed at 78.56 s, on run 1's waves, which are about 3× larger in the record, and reported it as "the only match", so nothing warned. `--run 1` then failed with `run 1 is not inside the record (it stops at 118.8 s)`; `--run 0` gave gain 0.009 at coherence 0.42. With `--offset-s 0` both runs are right (0.904 and 1.144, coherence 1.00). The correlation of the envelopes is not normalised, so the run with the largest waves wins wherever it is. The probe passes its end-to-end check only once this is fixed. Options: (1) when the record's time 0 is the file's t0 (a `--played` CSV), search for the anchor only near 0 (e.g. ±5 s), since that is what `--played` is for; (2) normalise the correlation per lag (divide by the record envelope's norm over the window), so the shape of the first run decides, not its size; (3) after the walk, warn when the first run's gain is far below the others' or its coherence is low. 1 is the smallest change and matches how the probe CSV is made; 2 also protects catman records without a stroke channel. Test: a synthetic record with a small run at 0 and a 3× larger run later must anchor at 0. Check on `~/wave_sessions/2026-12-03_check5`: `--run 1` with no `--offset-s` gives an offset near 0 and gain 1.144.
 
 ## Low
+
+- [ ] **70. `transfer_function` reads catman's `.BIN` directly.** (`rig_controller/src/catman_bin.py`, new; `transfer_function.py` `read_record()`) Sketch: [catman_bin_sketch.md](catman_bin_sketch.md).
+  Saves the ASCII export after each run. Based on `catmanreader.py` (D. Kristiansen, NTNU, 2019), rewritten: it fails on 64-bit Linux (`struct` `"l"` is 8 bytes) and has no licence. Checked 2026-12-03 on the stick's four BINs (all version 5012, 8-byte floats, dt 5 ms): `check5.BIN` equals `check5.ASC` within its rounding, and `transfer_function` gives identical results from either.
 
 - [ ] **69. `probe_bag_to_csv --played`: keep the samples before `file t0`.** (`wave_probe/src/probe_bag_to_csv.py` `export()`) Sketch: [probe_file_time_sketch.md](probe_file_time_sketch.md).
   With `--played`, time 0 is `file t0` and everything before it is dropped: on 2026-12-03 the bag started 12 s before the file, `probe.csv` kept 2 s before run 0, and `transfer_function` warned `only 2.0 s of record before the run (the stillness check wants 10 s)`, so the stillness check couldn't run. Write the samples before `file t0` at negative times. `transfer_function`'s `read_csv()` takes only dt from the time column and counts the record from its first row, so negative times alone would move every offset by the lead (12 s here): have `read_csv()` also return the first time, and use its negative as the record's offset to the file (the expected anchor of 68's option 1). Do it together with 68. Test in `test_probe_bag_to_csv.py`: a bag starting 12 s before `file t0` gives rows from −12 s.
@@ -399,4 +403,3 @@ Smaller additions to `transfer_function` on the way:
   `wavemaker_setpoint` and `wavemaker_position`, published in the same control cycle. Pair them
   by message order, not receive time (`Float64`, no stamp; bags arrive in bursts). Or a played
   trigger recorded in catman (*Trigger output*).
-- Read catman `.bin` directly, which saves the export step.
