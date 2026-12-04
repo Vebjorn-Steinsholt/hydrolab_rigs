@@ -145,3 +145,24 @@ def test_normal_ticks_are_not_late(node):
     for _ in range(20):
         tick(node, 0.25)
     assert node.logger.lines == []
+
+
+def test_log_text_without_terminal_colour_codes(node):
+    """nav2's lifecycle manager colours some lines for a terminal; the page gets the text."""
+    msg = web_server.Log()
+    msg.level = web_server.Log.INFO
+    msg.name = node._log_prefix + '.lifecycle_manager' if node._log_prefix else 'lifecycle_manager'
+    msg.msg = '\x1b[34m\x1b[1mActivating controller\x1b[0m\x1b[0m'
+    node._on_log(msg)
+    (_, entry), = node._logs
+    assert entry['text'] == 'Activating controller'
+
+
+def test_log_text_without_colour_codes_is_unchanged(node):
+    msg = web_server.Log()
+    msg.level = web_server.Log.INFO
+    msg.name = node._log_prefix or 'controller'
+    msg.msg = 'Server controller connected with bond. [x] 50%'
+    node._on_log(msg)
+    (_, entry), = node._logs
+    assert entry['text'] == 'Server controller connected with bond. [x] 50%'
