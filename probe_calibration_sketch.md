@@ -1,0 +1,184 @@
+# Sketch: `probe_calibration`, WP1's static calibration from a catman record (TODO 72)
+
+A laptop tool that takes a calibration record from catman (`.bin`, read with `catman_bin`) and
+the heights it was held at, finds the still steps, and gives the slope, the residuals, the
+curvature and the zero's drift. It replaces reading 13 values off the screen and fitting them by
+hand, and it shows the curve that misled 2026-12-04.
+
+**Status (2026-12-04):** not started. The tool below was run on the two calibration records of
+2026-12-04 from the stick (`cAL_probe412.bin`, `check_probe412.bin`, copied to
+`~/wave_sessions/2026-12-04_check5`): see *Check*. Written against `wave-probe` at `7543843`.
+
+## Problem
+
+2026-12-04 ([rig_test_2026-12-04.md](rig_test_2026-12-04.md), *WP1*): WP1 is curved. Over
+13 cm its slope rises from 0.0227 to 0.0241 m/V (±0.6 mm about a straight line). A ±2 cm check
+at one height gave 0.0242, the 13-point fit 0.0234, and the plays ran at a third height where
+the slope is about 0.0239. The hand fit can't show which slope belongs to the height the waves
+are measured at, and nothing showed that WP1 had been left 3 cm lower than at the check.
+
+## Decisions
+
+1. **Calibrate where WP1 measures.** Start at still water (0), go up and down the holes on both
+   sides (±3 cm covers waves up to 6 cm high), come back to 0 at the end, and leave WP1 there.
+   The heights are given in that order: `0,1,2,3,0,-1,-2,-3,0`.
+2. **Steps are found, not marked.** A still step is a stretch of at least 3 s where the channel's
+   spread over 1 s is below 20 × its quiet spread (the record's 5th percentile). The count must
+   equal the heights given, or the tool lists the steps it found and stops.
+3. **One straight line over the steps**, as catman takes it, with each residual. With 5 or more
+   steps, a quadratic gives the slope at the lowest and highest height: the curvature. With two
+   or more 0 steps, their difference is the zero's drift during the calibration.
+4. **Any channel unit.** Recorded in V, the slope is catman's m/V. Recorded in m (the channel
+   already scaled), it is a factor: catman's new slope = old × factor (2026-12-04's check:
+   0.0237 × 1.0206 = 0.0242).
+5. **In `rig_controller`, next to `catman_bin`**, like `transfer_function`; installed as a
+   program.
+
+## Changes
+
+### 1. `rig_controller/src/probe_calibration.py`, new
+
+```python
+#!/usr/bin/env python3
+"""
+Static calibration of a wave probe from a catman record: the slope over the still steps.
+
+Record the probe in still water while it is moved hole by hole in a known order of heights,
+e.g. 0, +1, +2, +3, 0, -1, -2, -3, 0 cm. This finds the still steps in the record, pairs them
+with the heights in order, and fits the slope (height per unit of the channel: m/V for a
+channel in V, a correction factor for a channel already in m), the largest residual, and how
+far the 0 steps moved between the first and the last (drift during the calibration).
+"""
+
+import argparse
+import sys
+
+import numpy as np
+
+from catman_bin import read_catman_bin
+
+STILL_WINDOW_S = 1.0       # the spread of the channel is taken over this long
+STILL_FACTOR = 20.0        # still: spread below this x the record's quiet spread (its 5 %)
+STEP_MIN_S = 3.0           # a still step lasts at least this long
+STEP_EDGE_S = 0.5          # dropped at each end of a step (the probe settling)
+
+
+def still_steps(values: np.ndarray, dt: float) -> list[tuple[float, float, float]]:
+    """Return (start [s], length [s], median) of each still stretch, in order."""
+    window = max(3, int(round(STILL_WINDOW_S / dt)))
+    padded = np.pad(values, window // 2, mode='edge')   # the record's ends count as still
+    kernel = np.ones(window) / window
+    mean = np.convolve(padded, kernel, mode='valid')[:len(values)]
+    square = np.convolve(padded ** 2, kernel, mode='valid')[:len(values)]
+    spread = np.sqrt(np.maximum(square - mean ** 2, 0.0))
+    still = spread < STILL_FACTOR * np.percentile(spread, 5)
+    steps = []
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], still.astype(int), [0]])))
+    edge = int(round(STEP_EDGE_S / dt))
+    for start, stop in zip(edges[::2], edges[1::2]):
+        if (stop - start) * dt < STEP_MIN_S:
+            continue
+        steps.append((start * dt, (stop - start) * dt,
+                      float(np.median(values[start + edge:stop - edge]))))
+    return steps
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('record', help='catman binary record (.BIN) of the calibration')
+    parser.add_argument('--channel', default='WP1', help='the probe channel (default WP1)')
+    parser.add_argument('--heights-cm', required=True,
+                        help='the heights in the order they were held, e.g. 0,1,2,3,0,-1,-2,-3,0')
+    args = parser.parse_args(argv)
+    heights_m = np.array([float(h) for h in args.heights_cm.split(',')]) / 100.0
+    dt, channels = read_catman_bin(args.record)
+    if args.channel not in channels:
+        print(f'{args.record}: no channel {args.channel}; it has {", ".join(channels)}',
+              file=sys.stderr)
+        return 1
+    steps = still_steps(channels[args.channel], dt)
+    if len(steps) != len(heights_m):
+        print(f'{len(steps)} still steps found, {len(heights_m)} heights given:', file=sys.stderr)
+        for start, length, level in steps:
+            print(f'  {start:7.1f} s  {length:5.1f} s  {level:.5f}', file=sys.stderr)
+        return 1
+    readings = np.array([level for _, _, level in steps])
+    slope, intercept = np.polyfit(readings, heights_m, 1)
+    residual_m = heights_m - (slope * readings + intercept)
+    print(f'record       {args.record}, {args.channel}, {len(steps)} still steps')
+    print(' height [cm]  at [s]   reading     residual [mm]')
+    for height, (start, _, level), residual in zip(heights_m, steps, residual_m):
+        print(f'  {height * 100:+6.1f}   {start:7.1f}  {level:10.5f}  {residual * 1000:+6.2f}')
+    print(f'slope        {slope:.5f} per unit of {args.channel} (m/V for a channel in V)')
+    print(f'residual     largest {np.abs(residual_m).max() * 1000:.2f} mm')
+    if len(steps) >= 5:              # a bow shows as a slope that changes along the range
+        derivative = np.polyder(np.polyfit(readings, heights_m, 2))
+        lowest, highest = (np.polyval(derivative, readings[np.argmin(heights_m)]),
+                           np.polyval(derivative, readings[np.argmax(heights_m)]))
+        print(f'curvature    slope {lowest:.5f} at the lowest height, {highest:.5f} at the '
+              f'highest ({(highest / lowest - 1) * 100:+.1f} %)')
+    zeros = readings[heights_m == 0.0]
+    if len(zeros) >= 2:
+        print(f'zero drift   {(zeros[-1] - zeros[0]) * slope * 1000:+.2f} mm from the first 0 '
+              'to the last')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
+```
+
+### 2. `rig_controller/CMakeLists.txt`
+
+Next to `transfer_function`'s install (lines 76–80):
+
+```cmake
+# Transfer function and gain from a run and a catman record (see the script's docstring).
+install(PROGRAMS src/transfer_function.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME transfer_function
+)
+# A wave probe's static calibration from a catman record (see the script's docstring).
+install(PROGRAMS src/probe_calibration.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME probe_calibration
+)
+```
+
+## Tests (Claude's)
+
+`rig_controller/test/test_probe_calibration.py`, new, on records written with
+`test_catman_bin.py`'s `write_catman_bin()`: still steps at known levels with noise, joined by
+1–2 s ramps.
+
+1. **A straight probe:** 0.0240 m/V and nine steps `0,1,2,3,0,-1,-2,-3,0`: slope 0.0240 within
+   0.1 %, residuals below 0.05 mm, drift 0.
+2. **A curved probe** (2026-12-04's quadratic): slope as the 13-point fit (0.02339), curvature
+   about +6 %.
+3. **A channel in m**, scaled 2 % low: the factor 1.020.
+4. **Drift:** the last 0 step 0.5 mm above the first: `+0.50 mm`.
+5. **The step count is checked:** one height too many or too few prints the steps found, exit 1.
+6. **A missing channel** names the channels there, exit 1.
+7. **Steps at the record's ends** (no ramp before the first or after the last) are found.
+8. **Noise 4× higher on some steps** than on others (as on 2026-12-04) still gives every step.
+
+## Docs (Claude's)
+
+- `COMMISSIONING.md`, *Before experiments*, the calibration bullet: the procedure of decision 1,
+  and the command below.
+- `LAB_PERSONNEL.md`, next to *Transfer gain from a run*: *Calibrating a wave probe*, the same.
+
+## Check (laptop, the stick's records)
+
+```bash
+cd ~/ros_ws && colcon build --packages-select rig_controller
+cd ~/wave_sessions/2026-12-04_check5
+ros2 run rig_controller probe_calibration cAL_probe412.bin --heights-cm 0,1,2,3,4,5,6,7,8,9,10,11,12,13
+ros2 run rig_controller probe_calibration check_probe412.bin --heights-cm 0,2,0,-2
+```
+
+Pass (as run from the scratch copy on 2026-12-04):
+- `cAL_probe412.bin`: 14 steps, readings −6.41402 … −0.85381 (as read by hand), slope 0.02339,
+  largest residual 0.62 mm, curvature 0.02268 → 0.02411 (+6.3 %).
+- `check_probe412.bin`: 4 steps, 0 / 0.01937 / 0.00002 / −0.01982, factor 1.02059, drift
+  +0.02 mm.

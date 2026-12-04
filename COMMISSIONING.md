@@ -872,8 +872,14 @@ Measured above 1 the waves came out too high, and the higher gain shrinks the ne
   water depth. A tracking or conversion error would otherwise end up in the gain.
 - `water_depth` in `wavemakers.yaml` is the depth measured today, and the water is still.
 - The beach or absorber is in place, as it will be for experiments.
-- The wave probes have a fresh static calibration (raise and lower each probe by known steps in
-  still water, at least 5 points over the expected range; check that the fit is linear). Every
+- The wave probes have a fresh static calibration, taken at the height each probe measures at:
+  from still water (0) up and down its holes on both sides, back to 0, and leave the probe there
+  (WP1: `0,1,2,3,0,-1,-2,-3,0` cm, the channel in V, about 10 s a hole). Fit with `ros2 run
+  rig_controller probe_calibration <record>.bin --heights-cm 0,1,2,3,0,-1,-2,-3,0` (TODO 72;
+  until it exists, by hand) and check the residuals and the zero's drift. WP1 is curved (its
+  slope rose 6 % over 13 cm on 2026-12-04), so a slope taken at another height, or over a wider
+  range, is wrong by up to a few %: on 2026-12-04 the plays ran 3 cm below the check, and probe
+  vs WP1 failed at 0.980 until the slope was taken at the plays' height. Every
   session, not once: on 2026-12-01 WP1 read 6.2 % low against its stored 0.0229 m/V, and every
   gain since 2026-11-13 carried that error. Note the new m/V with the date; a change of more than
   1 % from the last one is worth a second look before running waves.

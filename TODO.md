@@ -18,6 +18,7 @@ or block each change goes in; line numbers are hints with their commit.
 - [oscillator_centre_sketch.md](oscillator_centre_sketch.md): 54.
 - [probe_file_time_sketch.md](probe_file_time_sketch.md): 68, 69.
 - [catman_bin_sketch.md](catman_bin_sketch.md): 70.
+- [probe_calibration_sketch.md](probe_calibration_sketch.md): 72.
 - [gain_estimation_sketch.md](gain_estimation_sketch.md): the long-term follow-up to 43
   (*Transfer function from every run*).
 - [drive_correction_sketch.md](drive_correction_sketch.md): correcting one irregular run's drive
@@ -45,6 +46,9 @@ or block each change goes in; line numbers are hints with their commit.
 - Paths are relative to the repository root.
 
 ## High
+
+- [ ] **72. `probe_calibration`: a wave probe's static calibration from a catman record.** (`rig_controller/src/probe_calibration.py`, new; laptop) Sketch: [probe_calibration_sketch.md](probe_calibration_sketch.md).
+  2026-12-04 ([rig_test_2026-12-04.md](rig_test_2026-12-04.md), *WP1*): WP1 is curved, its slope rising 6 % over 13 cm (0.0227 → 0.0241 m/V). A ±2 cm check gave 0.0242, the 13-point hand fit 0.0234, and the plays ran 3 cm lower than the check, where the slope is about 0.0239: probe vs WP1 failed at 0.980 with 0.0242 and passes at 0.993–0.995 with 0.0239. The day-to-day "changes" in the 1.0 s control (0.993, 0.966, 1.003) were WP1's calibration, not the waves. The tool finds the still steps, fits the slope, and shows the curvature and the zero's drift; the procedure (calibrate at the measuring height, both sides of still water, back to 0, leave WP1 there) goes into COMMISSIONING.md with it.
 
 - [x] **36. The soft stop is not heard while `on_activate` blocks, homing included.** Done 2026-12-03 (rig, `4728d8e`, [rig_test_2026-12-03.md](rig_test_2026-12-03.md)): the soft stop held through a restart and released at `Activating controller` was logged by the controller 0.4 ms after `soft_stop`, 0.8 s before `Managed nodes are active`. The gap about 1 s after activation (history below) is a separate cause: seen again the same day with the fix in, now in 56. Remove this item when read. (`controller_node.cpp`, `soft_stop.py`; rig)
   Moved to High 2026-11-18: homing moves the drive, and on 2026-10-23 soft stop messages sent during the 21 s homing activation were received only after it ended. **Cause, found 2026-11-05:** `on_configure()` builds `options` with `soft_stop_callback_group_` but never passes it to `create_subscription`, so the subscription is in the default group, which every lifecycle transition blocks. Fix: pass `options` as the last argument (`}, options);`); keep the 200 ms timeout. Still not in the code on 2026-11-18. Sketch: [controller_fixes_sketch.md](controller_fixes_sketch.md), section 1 (the gtest that fails before the fix, and the rig checks). History:
@@ -83,6 +87,8 @@ or block each change goes in; line numbers are hints with their commit.
   2026-12-03 check5 ([rig_test_2026-12-03.md](rig_test_2026-12-03.md)): `probe.csv` from `probe_bag_to_csv --played`, `check5.dat` = 0.6 s × 30 then 1.0 s × 15. With no `--offset-s`, the anchor on run 0 (0.6 s) landed at 78.56 s, on run 1's waves, which are about 3× larger in the record, and reported it as "the only match", so nothing warned. `--run 1` then failed with `run 1 is not inside the record (it stops at 118.8 s)`; `--run 0` gave gain 0.009 at coherence 0.42. With `--offset-s 0` both runs are right (0.904 and 1.144, coherence 1.00). The correlation of the envelopes is not normalised, so the run with the largest waves wins wherever it is. The probe passes its end-to-end check only once this is fixed. Options: (1) when the record's time 0 is the file's t0 (a `--played` CSV), search for the anchor only near 0 (e.g. ±5 s), since that is what `--played` is for; (2) normalise the correlation per lag (divide by the record envelope's norm over the window), so the shape of the first run decides, not its size; (3) after the walk, warn when the first run's gain is far below the others' or its coherence is low. 1 is the smallest change and matches how the probe CSV is made; 2 also protects catman records without a stroke channel. Test: a synthetic record with a small run at 0 and a 3× larger run later must anchor at 0. Check on `~/wave_sessions/2026-12-03_check5`: `--run 1` with no `--offset-s` gives an offset near 0 and gain 1.144.
 
 ## Low
+
+- [ ] **73. A shared folder on the catman PC for bags and `.bin` records.** (`windows/README.md`; rig) Decided 2026-12-04: admin rights on the catman PC, so the share goes there ([rig_test_2026-12-04.md](rig_test_2026-12-04.md), the box at the top). catman saves to its local disk and the `.bin` is copied to the share after each run (a network drop mid-record can't cut it short); the Pi that recorded a bag copies it after the session (`cifs` mount or `rsync`); the laptop reads everything from there, and the stick is no longer the way data leaves the lab. Set it up and write the setup into `windows/README.md`.
 
 - [ ] **71. Split `rig_controller` into more packages, in one refactor.** (`rig_controller/`; no sketch yet)
   Decided 2026-12-03: postponed; until then new code goes where its sketch says (e.g. 70's `catman_bin.py` in `rig_controller`), not in a package of its own.

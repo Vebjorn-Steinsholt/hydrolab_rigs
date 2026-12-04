@@ -161,6 +161,11 @@ Decide one of:
 - **the fallback:** the probe amplifier's ±10 V output through an ADC (an ADS1115, or on the
   RPi5 itself, which needs no RPi4).
 
+**2026-12-03/04, 0.6 s** (1/60, the probe beside WP1 at 3 m): probe / WP1 1.010 (12-03), 1.031
+and 1.043 (12-04's two plays; 1.043–1.055 with WP1's slope at the plays' height). High, where
+0.8 s read low (0.92) on 12-01, and 1–4 % apart between plays. So no per-period correction: below
+1.0 s neither ratio is stable enough. Use WP1 there.
+
 If false short readings (wall echoes) ever show, try 16.7 Hz (`PERIOD_US` 60000).
 
 ## 6. Docs
