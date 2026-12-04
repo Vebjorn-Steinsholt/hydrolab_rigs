@@ -3,8 +3,8 @@
 What to add so `transfer_function --record` takes catman's binary file as it comes off the stick,
 without the ASCII export after each run.
 
-**Status (2026-12-03):** not started. Checked against `wave-probe` at `30e5d70`; line numbers
-hold for that commit. The reader below was run on `check5.BIN`, `Calib20oct.BIN`, `item38.bin`
+**Status (2026-12-04):** done in `e7bd79b`; the *Check* passed on 2026-12-03's data (TODO 70).
+Written against `wave-probe` at `30e5d70`; line numbers hold for that commit. The reader below was run on `check5.BIN`, `Calib20oct.BIN`, `item38.bin`
 and `TestOscillator.bin` from the stick: see *What the files showed*.
 
 ## Starting point

@@ -4,8 +4,8 @@ What to change in `probe_bag_to_csv` and `transfer_function` so the probe passes
 check: `transfer_function` finds every run in a `--played` probe CSV with no `--offset-s`, and
 keeps the bag before `file t0` for the stillness check.
 
-**Status (2026-12-03):** code, tests and docs done, not committed; the laptop check below on
-2026-12-03's data is still open. Checked against `wave-probe` at `e7bd79b` (with `catman_bin`);
+**Status (2026-12-04):** done in `9d00c15`; the *Check* passed on 2026-12-03's data (TODO 68,
+69), with 11 s kept before `file t0`, not 12 (the bag started 11.9 s before it). Checked against `wave-probe` at `e7bd79b` (with `catman_bin`);
 line numbers hold for that commit. Each change names the function or block it goes in.
 
 Where the tests and docs differ from the plan below:
