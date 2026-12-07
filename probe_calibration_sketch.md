@@ -5,9 +5,12 @@ the heights it was held at, finds the still steps, and gives the slope, the resi
 curvature and the zero's drift. It replaces reading 13 values off the screen and fitting them by
 hand, and it shows the curve that misled 2026-12-04.
 
-**Status (2026-12-04):** not started. The tool below was run on the two calibration records of
-2026-12-04 from the stick (`cAL_probe412.bin`, `check_probe412.bin`, copied to
-`~/wave_sessions/2026-12-04_check5`): see *Check*. Written against `wave-probe` at `7543843`.
+**Status (2026-12-07):** coded, tests and docs done, *Check* passes on the laptop; today's
+`wp1_cal.bin` remains (TODO 72). A step's reading changed from median to mean (decision 3), and the
+procedure is the lab's (decision 1: lowered hole by hole, back to the middle). The tool below
+was run again on the two calibration records of 2026-12-04 from the stick (`cAL_probe412.bin`,
+`check_probe412.bin`, copied to `~/wave_sessions/2026-12-04_check5`): see *Check*. Written
+against `wave-probe` at `fb9d8e1`.
 
 ## Problem
 
@@ -19,15 +22,23 @@ are measured at, and nothing showed that WP1 had been left 3 cm lower than at th
 
 ## Decisions
 
-1. **Calibrate where WP1 measures.** Start at still water (0), go up and down the holes on both
-   sides (±3 cm covers waves up to 6 cm high), come back to 0 at the end, and leave WP1 there.
-   The heights are given in that order: `0,1,2,3,0,-1,-2,-3,0`.
+1. **Calibrate around where WP1 measures, as the lab already does.** Start with the tip at its
+   shallowest, 3 cm above the hole WP1 measures at, and lower it one hole at a time to 3 cm below
+   (±3 cm covers waves up to 6 cm high). Then raise it back to the middle hole and leave it
+   there: that is the height catman zeroes at. The heights count from the first hole, positive
+   per cm lowered (lowering the probe is the water rising on it): `0,1,2,3,4,5,6,3`. Where
+   still water is never needs to be known: adding a constant to every height leaves the slope,
+   the residuals and the curvature unchanged. The range is symmetric about the middle hole, so
+   the straight line's slope is the slope there, even on a curved probe (within 0.1 % on
+   2026-12-04's WP1, at 4, 7 and 10 cm).
 2. **Steps are found, not marked.** A still step is a stretch of at least 3 s where the channel's
    spread over 1 s is below 20 × its quiet spread (the record's 5th percentile). The count must
    equal the heights given, or the tool lists the steps it found and stops.
-3. **One straight line over the steps**, as catman takes it, with each residual. With 5 or more
-   steps, a quadratic gives the slope at the lowest and highest height: the curvature. With two
-   or more 0 steps, their difference is the zero's drift during the calibration.
+3. **A step's reading is its mean**, as in our calibrations. **One straight line over the
+   steps**, as catman takes it, with each residual. With 5 or more steps, a quadratic gives the
+   slope at the lowest and highest height: the curvature. A height held twice (the middle hole,
+   on the way down and at the end) gives the zero's drift during the calibration: last reading
+   minus first, in mm.
 4. **Any channel unit.** Recorded in V, the slope is catman's m/V. Recorded in m (the channel
    already scaled), it is a factor: catman's new slope = old × factor (2026-12-04's check:
    0.0237 × 1.0206 = 0.0242).
@@ -43,11 +54,13 @@ are measured at, and nothing showed that WP1 had been left 3 cm lower than at th
 """
 Static calibration of a wave probe from a catman record: the slope over the still steps.
 
-Record the probe in still water while it is moved hole by hole in a known order of heights,
-e.g. 0, +1, +2, +3, 0, -1, -2, -3, 0 cm. This finds the still steps in the record, pairs them
-with the heights in order, and fits the slope (height per unit of the channel: m/V for a
-channel in V, a correction factor for a channel already in m), the largest residual, and how
-far the 0 steps moved between the first and the last (drift during the calibration).
+Record the probe in still water while it is moved hole by hole in a known order of heights:
+from the shallowest hole down one hole at a time, then back to the middle hole and left there,
+e.g. 0, 1, 2, 3, 4, 5, 6, 3 cm (counted from the first hole, positive per cm lowered). This
+finds the still steps in the record, pairs them with the heights in order, and fits the slope
+(height per unit of the channel: m/V for a channel in V, a correction factor for a channel
+already in m), the largest residual, and how far a height held twice moved between the first
+and the last time (drift during the calibration).
 """
 
 import argparse
@@ -64,7 +77,7 @@ STEP_EDGE_S = 0.5          # dropped at each end of a step (the probe settling)
 
 
 def still_steps(values: np.ndarray, dt: float) -> list[tuple[float, float, float]]:
-    """Return (start [s], length [s], median) of each still stretch, in order."""
+    """Return (start [s], length [s], mean) of each still stretch, in order."""
     window = max(3, int(round(STILL_WINDOW_S / dt)))
     padded = np.pad(values, window // 2, mode='edge')   # the record's ends count as still
     kernel = np.ones(window) / window
@@ -79,16 +92,19 @@ def still_steps(values: np.ndarray, dt: float) -> list[tuple[float, float, float
         if (stop - start) * dt < STEP_MIN_S:
             continue
         steps.append((start * dt, (stop - start) * dt,
-                      float(np.median(values[start + edge:stop - edge]))))
+                      float(np.mean(values[start + edge:stop - edge]))))
     return steps
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser = argparse.ArgumentParser(
+        description='Static calibration of a wave probe from a catman record: the slope over '
+                    'the still steps.')
     parser.add_argument('record', help='catman binary record (.BIN) of the calibration')
     parser.add_argument('--channel', default='WP1', help='the probe channel (default WP1)')
     parser.add_argument('--heights-cm', required=True,
-                        help='the heights in the order they were held, e.g. 0,1,2,3,0,-1,-2,-3,0')
+                        help='the heights in the order they were held, counted from the first '
+                             'hole, positive per cm lowered, e.g. 0,1,2,3,4,5,6,3')
     args = parser.parse_args(argv)
     heights_m = np.array([float(h) for h in args.heights_cm.split(',')]) / 100.0
     dt, channels = read_catman_bin(args.record)
@@ -117,10 +133,11 @@ def main(argv=None) -> int:
                            np.polyval(derivative, readings[np.argmax(heights_m)]))
         print(f'curvature    slope {lowest:.5f} at the lowest height, {highest:.5f} at the '
               f'highest ({(highest / lowest - 1) * 100:+.1f} %)')
-    zeros = readings[heights_m == 0.0]
-    if len(zeros) >= 2:
-        print(f'zero drift   {(zeros[-1] - zeros[0]) * slope * 1000:+.2f} mm from the first 0 '
-              'to the last')
+    for height in np.unique(heights_m):  # a height held twice: how far the reading moved
+        repeats = readings[heights_m == height]
+        if len(repeats) >= 2:
+            print(f'drift        {(repeats[-1] - repeats[0]) * slope * 1000:+.2f} mm at '
+                  f'{height * 100:+.1f} cm, from the first time to the last')
     return 0
 
 
@@ -151,12 +168,13 @@ install(PROGRAMS src/probe_calibration.py
 `test_catman_bin.py`'s `write_catman_bin()`: still steps at known levels with noise, joined by
 1–2 s ramps.
 
-1. **A straight probe:** 0.0240 m/V and nine steps `0,1,2,3,0,-1,-2,-3,0`: slope 0.0240 within
-   0.1 %, residuals below 0.05 mm, drift 0.
+1. **A straight probe:** 0.0240 m/V and eight steps `0,1,2,3,4,5,6,3`: slope 0.0240 within
+   0.1 %, residuals below 0.05 mm, drift 0 at +3.0 cm.
 2. **A curved probe** (2026-12-04's quadratic): slope as the 13-point fit (0.02339), curvature
    about +6 %.
 3. **A channel in m**, scaled 2 % low: the factor 1.020.
-4. **Drift:** the last 0 step 0.5 mm above the first: `+0.50 mm`.
+4. **Drift:** the return to the middle hole 0.5 mm above the first time there: `+0.50 mm at
+   +3.0 cm`; no drift line when no height is held twice.
 5. **The step count is checked:** one height too many or too few prints the steps found, exit 1.
 6. **A missing channel** names the channels there, exit 1.
 7. **Steps at the record's ends** (no ramp before the first or after the last) are found.
@@ -177,8 +195,8 @@ ros2 run rig_controller probe_calibration cAL_probe412.bin --heights-cm 0,1,2,3,
 ros2 run rig_controller probe_calibration check_probe412.bin --heights-cm 0,2,0,-2
 ```
 
-Pass (as run from the scratch copy on 2026-12-04):
-- `cAL_probe412.bin`: 14 steps, readings −6.41402 … −0.85381 (as read by hand), slope 0.02339,
+Pass (step means, run from a scratch copy on 2026-12-07):
+- `cAL_probe412.bin`: 14 steps, readings −6.41399 … −0.85396, slope 0.02340,
   largest residual 0.62 mm, curvature 0.02268 → 0.02411 (+6.3 %).
-- `check_probe412.bin`: 4 steps, 0 / 0.01937 / 0.00002 / −0.01982, factor 1.02059, drift
-  +0.02 mm.
+- `check_probe412.bin`: 4 steps, 0 / 0.01937 / 0.00001 / −0.01982, factor 1.02072, drift
+  +0.02 mm at +0.0 cm.

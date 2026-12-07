@@ -36,7 +36,7 @@ done into something usable.
 
 | Sketch | Items | What to do with the sketch |
 |---|---|---|
-| [probe_calibration_sketch.md](probe_calibration_sketch.md) | 72 | Code it (P0) |
+| [probe_calibration_sketch.md](probe_calibration_sketch.md) | 72 | Coded; retire after today's `wp1_cal.bin` |
 | [controller_fixes_sketch.md](controller_fixes_sketch.md) | 29–32 (coded on `controller_fixes`, `4c45298`) | Status line: 29–32 coded, 36 done. Retire after B1's rig check (section 5) |
 | [remaining_items_sketch.md](remaining_items_sketch.md) | 19, 45, 49, 52, 55, 56, 60, 61, 65 | Drop the done sections (57, 58, 59, 62–64, 66, 67); update the status line |
 | [oscillator_centre_sketch.md](oscillator_centre_sketch.md) | 54 | Retire after its *Check on the rig* |
@@ -60,11 +60,12 @@ Plan and blanks: [rig_test_2026-12-07.md](rig_test_2026-12-07.md). The pass: pro
   Claude's tests and docs) `rig_controller/src/probe_calibration.py`, new.
   Sketch: [probe_calibration_sketch.md](probe_calibration_sketch.md), *Changes* 1–2.
   **Done when:** the sketch's *Check* passes on `cAL_probe412.bin` and `check_probe412.bin`
-  (`~/wave_sessions/2026-12-04_check5`), and today's `wp1_cal.bin` gives 9 steps, residual
-  ≤ 0.3 mm, zero drift ≤ 0.2 mm.
+  (`~/wave_sessions/2026-12-04_check5`; passed 2026-12-07), and today's `wp1_cal.bin` gives 8
+  steps, residual ≤ 0.3 mm, drift at +3.0 cm ≤ 0.2 mm.
 - [ ] **Fill in the results** of [rig_test_2026-12-07.md](rig_test_2026-12-07.md) (Claude's, from
   your numbers). If probe vs WP1 passes:
-  - WP1's procedure (calibrate at the measuring height, 0, ±1…3 cm, back to 0, leave it there)
+  - WP1's procedure (from 3 cm above the measuring hole down to 3 cm below, back to the middle,
+    leave it there)
     into COMMISSIONING.md, *Ladertanken*, with today's slope, height and water temperature
     (Claude's).
   - Then 74 (merge to `master`).

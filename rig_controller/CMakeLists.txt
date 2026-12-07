@@ -78,6 +78,11 @@ install(PROGRAMS src/transfer_function.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME transfer_function
 )
+# A wave probe's static calibration from a catman record (see the script's docstring).
+install(PROGRAMS src/probe_calibration.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME probe_calibration
+)
 # The generators record the repository's commit (source_commit); an installed copy finds the
 # repository through this file.
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/source_dir.txt "${CMAKE_CURRENT_SOURCE_DIR}\n")
