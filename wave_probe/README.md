@@ -4,7 +4,7 @@ An HC-SR04 ultrasonic wave probe: an Arduino UNO R4 WiFi (firmware in
 [firmware/hcsr04_probe/](../firmware/hcsr04_probe/hcsr04_probe.ino)) pings 20 times a second,
 and `wave_probe_node` on the probe Pi (RPi4) turns the echo times into ROS messages in the
 rig's namespace. Why it is built this way, what it can do and what is left:
-[wave_probe_sketch.md](../wave_probe_sketch.md). Running it as a service:
+[wave_probe_sketch.md](../sketches/wave_probe_sketch.md). Running it as a service:
 [rpi/README.md](../rpi/README.md#the-probe-pi-rpi4), *The probe Pi*.
 
 Below 1.0 s and on steep waves the probe reads low (the sketch's *What it can do*): use WP1

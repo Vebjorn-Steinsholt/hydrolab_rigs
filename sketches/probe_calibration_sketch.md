@@ -9,12 +9,12 @@ hand, and it shows the curve that misled 2026-12-04.
 `wp1_cal.bin` remains (TODO 72). A step's reading changed from median to mean (decision 3), and the
 procedure is the lab's (decision 1: lowered hole by hole, back to the middle). The tool below
 was run again on the two calibration records of 2026-12-04 from the stick (`cAL_probe412.bin`,
-`check_probe412.bin`, copied to `~/wave_sessions/2026-12-04_check5`): see *Check*. Written
-against `wave-probe` at `fb9d8e1`.
+`check_probe412.bin`, copied to `~/wave_sessions/2026-12-04_check5`): see *Check*. Committed
+in `80f4ed1`.
 
 ## Problem
 
-2026-12-04 ([rig_test_2026-12-04.md](rig_test_2026-12-04.md), *WP1*): WP1 is curved. Over
+2026-12-04 ([rig_test_2026-12-04.md](../rig_tests/rig_test_2026-12-04.md), *WP1*): WP1 is curved. Over
 13 cm its slope rises from 0.0227 to 0.0241 m/V (±0.6 mm about a straight line). A ±2 cm check
 at one height gave 0.0242, the 13-point fit 0.0234, and the plays ran at a third height where
 the slope is about 0.0239. The hand fit can't show which slope belongs to the height the waves

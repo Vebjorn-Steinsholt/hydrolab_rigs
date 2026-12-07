@@ -1,14 +1,15 @@
 # Sketch: the open TODO items that had no sketch
 
-What to code (or decide) for each open item in [TODO.md](TODO.md) that had no design yet, and
+What to code (or decide) for each open item in [TODO.md](../TODO.md) that had no design yet, and
 why. Items 29, 30, 31, 32 and 36 are in [controller_fixes_sketch.md](controller_fixes_sketch.md),
 54 in [oscillator_centre_sketch.md](oscillator_centre_sketch.md), and the long-term part of 43 in
 [gain_estimation_sketch.md](gain_estimation_sketch.md).
 
-**Status (2026-12-02):** 57 and 58 done; 59 and 66 coded and tested, not yet checked on the
-rig (see their sections); 67 done; the rest not started. Checked
+**Status (2026-12-07):** 57, 58, 62–64 and 67 done; 59 and 66 done and passed on the rig on
+2026-12-03 (with 67). Their sections are still below and are to be dropped (TODO 76). Open: 19,
+45, 49, 52, 55, 56, 60, 61, 65; 45, 55 and 56 go into `controller_fixes` (TODO B1). Checked
 against `master` at `9ac7b46`; 59, 66 and 58 again on 2026-12-01 at `1c0794f`, with line
-numbers and the code around each change. Each change names the function or block it goes in
+numbers and the code around each change; the open sections not checked since. Each change names the function or block it goes in
 (item 62); line numbers hold for the commit given.
 
 **No sketch, on purpose:**

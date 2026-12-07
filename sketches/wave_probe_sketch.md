@@ -3,7 +3,7 @@
 An HC-SR04 on an Arduino UNO R4 WiFi, read by `wave_probe_node` on an RPi4, publishes
 `probe_range` and, after a zero, `surface_elevation` (η) in the rig's namespace. It is the probe
 that stages 1 and 2 of [gain_estimation_sketch.md](gain_estimation_sketch.md) need. How to use
-it: [wave_probe/README.md](wave_probe/README.md).
+it: [wave_probe/README.md](../wave_probe/README.md).
 
 **Done and in the code** (why, in `git show 1c0794f:ultrasonic_probe_sketch.md` and
 `git show 1c0794f:wave_probe_node_sketch.md`): the firmware (`firmware/hcsr04_probe/`), the node
@@ -33,20 +33,20 @@ written.
 
 | # | What | Why now | Size |
 |---|---|---|---|
-| 1 | `probe_bag_to_csv` | The probe's bag into `transfer_function` with time 0 from `play_dat` (homework.md, item 4) | coded and tested; rig check left |
-| 2 | Run the probe as a service on the RPi4 | Today it is started by hand in a shell | coded; install on the RPi4 after the rig |
-| 3 | The stamp creep | Phase (the gain sketch's *Later*) needs it; \|gain\| doesn't | investigation |
-| 4 | Checks left: latency floor, clocks, unplug, soak | Before the probe runs unattended | rig time |
-| 5 | Below 1.0 s and steep waves | Decide: WP1 there, or a correction | decision |
-| 6 | Docs | `wave_probe/README.md`; README *Lab computers*; TODO's sketch list | done 2026-12-02 (uncommitted) |
+| 1 | `probe_bag_to_csv` | The probe's bag into `transfer_function` with time 0 from `play_dat` (homework.md, item 4) | done: used end to end on 2026-12-03 and 12-04 |
+| 2 | Run the probe as a service on the RPi4 | Today it is started by hand in a shell | coded (`9205cc9`); install and check on the RPi4: TODO 77 |
+| 3 | The stamp creep | Phase (the gain sketch's *Later*) needs it; \|gain\| doesn't | investigation: TODO B6, after 77 and 78 |
+| 4 | Checks left: latency floor, clocks, unplug, soak | Before the probe runs unattended | rig time: TODO 78 |
+| 5 | Below 1.0 s and steep waves | Decide: WP1 there, or a correction | decided: WP1 below 1.0 s and steeper than 1/40 (from 12-01, 12-03, 12-04) |
+| 6 | Docs | `wave_probe/README.md`; README *Lab computers*; TODO's sketch list | done (`89ad9e4`) |
 
 ## 1. `probe_bag_to_csv`
 
-**Status (2026-12-02):** coded (`wave_probe/src/probe_bag_to_csv.py`), installed and listed in
+**Status (2026-12-07):** done. Coded (`wave_probe/src/probe_bag_to_csv.py`), installed and listed in
 `package.xml`; 35 tests in `wave_probe/test/test_probe_bag_to_csv.py`, flake8 and pep257 clean.
 Run on the check3 and check4 bags without `--played`: no gaps, zero 0.3432 / 0.3434 m, the same
 rows as the one-off's `probe.csv` and within 0.01 mm of it except the first and last 0.5 s
-(edge padding). Uncommitted.
+(edge padding). Committed in `616cfa9`; used end to end on 2026-12-03 and 12-04.
 
 **Left:** the end-to-end check with `--played` (homework.md, rig step 4): with the record's
 `file t0` as time 0, `transfer_function`'s anchor (no `--offset-s`) should come out near 0
@@ -170,7 +170,7 @@ If false short readings (wall echoes) ever show, try 16.7 Hz (`PERIOD_US` 60000)
 
 ## 6. Docs
 
-Done 2026-12-02 (uncommitted): [wave_probe/README.md](wave_probe/README.md) (the node, its
+Done 2026-12-02 (uncommitted): [wave_probe/README.md](../wave_probe/README.md) (the node, its
 parameters, the line format, the zero, `probe_bag_to_csv`), linked from `rpi/README.md`'s
 *The probe Pi* and from README, *Lab computers* (the RPi4 and what it runs); TODO's sketch list
 brought up to date.

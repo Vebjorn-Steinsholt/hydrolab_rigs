@@ -5,10 +5,10 @@ from occasional calibrations, and why. This is a long-term plan. Stage 0 works w
 today. Stage 1 needs a wave probe that publishes on a ROS topic:
 [wave_probe_sketch.md](wave_probe_sketch.md).
 
-**Status (2026-11-18): not started.** None of the changes below are in the code. The run's
+**Status (2026-12-07): not started.** Written against the code of 2026-11-18; `transfer_function` has changed since (TODO 68 and 69: the probe CSV on file time; 70: catman `.BIN` records), so check it against the code again before starting. None of the changes below are in the code. The run's
 `.txt` already records depth, kind and probe distance, as free text (change 1). Builds on
 `transfer_function` (done; its sketch: `git show c6bba03:transfer_function_sketch.md`) and on
-[TODO.md](TODO.md) item 43.
+[TODO.md](../TODO.md) item 43.
 
 Line numbers are as of `master` on 2026-11-18 (`9ac7b46`).
 
@@ -262,7 +262,7 @@ print the same table.
     same data.
   - The RLS with λ = 1 equals the batch fit.
   - A constant clock offset of 0.3 s leaves the irregular gain unchanged to 0.1 %.
-- README: a section *The gain model*. In [TODO.md](TODO.md), point at this sketch from
+- README: a section *The gain model*. In [TODO.md](../TODO.md), point at this sketch from
   *Planned features* (done 2026-11-14).
 
 ## Check on the data / rig

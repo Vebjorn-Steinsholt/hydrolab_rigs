@@ -3,11 +3,12 @@
 The previous sketch (controller and driver fixes, items 20, 21, 22, 24, 25) is done and in the
 git history (`git show ca87b35:sketch.md`).
 
-**Status (2026-12-02):** section 1 is done (fix in `bf0d19b`, gtest in `616cfa9`); the rig
-check is left. The other sections are not started. Checked against `9ac7b46` (2026-11-18). The code each section changes
-was unchanged then. The line numbers
-below are as of commit `05e2994` (2026-11-05) and are now a few lines off, for example 607-608
-is 611-612. Each change names the function or block it goes in, so find it by that. Item 56
+**Status (2026-12-07):** section 1 (item 36) is done (fix in `bf0d19b`, gtest in `616cfa9`)
+and passed on the rig on 2026-12-03. Sections 2–4 (items 29–32) are coded on the branch
+`controller_fixes` (`4c45298`), not yet merged. Left (TODO B1): rebase onto `master` after TODO
+74, then section 5's rig check; then retire this sketch. The line numbers below are as of commit
+`05e2994` (2026-11-05) and are a few lines off on today's code, for example 607-608 is 611-612.
+Each change names the function or block it goes in, so find it by that. Item 56
 (log when soft stop messages resume) builds on section 1: see
 [remaining_items_sketch.md](remaining_items_sketch.md).
 

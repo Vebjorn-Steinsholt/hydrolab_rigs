@@ -5,7 +5,7 @@ with a corrected drive signal, until the wave at the probe matches its target. W
 this way and not with machine learning: linear physics plus 2–4 iterations gets within a few
 percent with no training data, and stays auditable.
 
-**Status (2026-11-18): not started.** Builds on `transfer_function` (its steps 1–5 put the probe
+**Status (2026-12-07): not started.** Written against the code of 2026-11-18; `transfer_function` has changed since (TODO 68 and 69: the probe CSV on file time; 70: catman `.BIN` records), so check it against the code again before starting. Builds on `transfer_function` (its steps 1–5 put the probe
 on the file's time base) and on `generate_waves` (each irregular run can be rebuilt exactly from
 its run-table row). Independent of [gain_estimation_sketch.md](gain_estimation_sketch.md), but
 uses its model as Ĥ once that exists (decision 3).
@@ -189,7 +189,7 @@ iteration 1 of run 0 (irregular, Hs 0.030 m, Tp 1.20 s, seed 1)
   `spec_from_row` → `irregular_spectrum` reproduces a generated run.
 - `test_transfer_function.py`: `analyse` prints and writes the same as before `measured_run`.
 - README: a section *Correcting a run* under *Generating motion files*, after *Check and play*.
-  In [TODO.md](TODO.md), list this sketch with the others.
+  In [TODO.md](../TODO.md), list this sketch with the others.
 
 ## Check on the data / rig
 

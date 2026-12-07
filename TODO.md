@@ -34,35 +34,22 @@ done into something usable.
 
 ## Sketches
 
-| Sketch | Items | What to do with the sketch |
-|---|---|---|
-| [probe_calibration_sketch.md](probe_calibration_sketch.md) | 72 | Coded; retire after today's `wp1_cal.bin` |
-| [controller_fixes_sketch.md](controller_fixes_sketch.md) | 29–32 (coded on `controller_fixes`, `4c45298`) | Status line: 29–32 coded, 36 done. Retire after B1's rig check (section 5) |
-| [remaining_items_sketch.md](remaining_items_sketch.md) | 19, 45, 49, 52, 55, 56, 60, 61, 65 | Drop the done sections (57, 58, 59, 62–64, 66, 67); update the status line |
-| [oscillator_centre_sketch.md](oscillator_centre_sketch.md) | 54 | Retire after its *Check on the rig* |
-| [wave_probe_sketch.md](wave_probe_sketch.md) | 77, 78 | Mark item 1 done (12-04) and item 5 decided (WP1 below 1.0 s) |
-| [go_to_position_sketch.md](go_to_position_sketch.md) | *Go to position* (B2) | Keep; checked against `e7bd79b` |
-| [gain_estimation_sketch.md](gain_estimation_sketch.md) | 79 (B4) | Check again against the code before starting (last 2026-11-18; 68 changed `analyse`) |
-| [drive_correction_sketch.md](drive_correction_sketch.md) | B5 | The same check |
-
-Retired 2026-12-07 (76), read them with `git show 97e32cf:<file>`: `catman_bin_sketch.md` (70,
-done), `probe_file_time_sketch.md` (68, 69, done), `oscillator_gain_sketch.md` (dropped
-2026-12-02; the measured stroke loss is in COMMISSIONING.md, Tests 5–7).
+The sketches, and what to do with each: [sketches/README.md](sketches/README.md).
 
 ---
 
 ## P0. Today: the rig test of 2026-12-07
 
-Plan and blanks: [rig_test_2026-12-07.md](rig_test_2026-12-07.md). The pass: probe vs WP1 within
+Plan and blanks: [rig_test_2026-12-07.md](rig_tests/rig_test_2026-12-07.md). The pass: probe vs WP1 within
 1 % at 1.0 s, with no correction afterwards.
 
 - [ ] **72. `probe_calibration`, WP1's static calibration from a catman record.** (laptop; yours,
   Claude's tests and docs) `rig_controller/src/probe_calibration.py`, new.
-  Sketch: [probe_calibration_sketch.md](probe_calibration_sketch.md), *Changes* 1–2.
+  Sketch: [probe_calibration_sketch.md](sketches/probe_calibration_sketch.md), *Changes* 1–2.
   **Done when:** the sketch's *Check* passes on `cAL_probe412.bin` and `check_probe412.bin`
   (`~/wave_sessions/2026-12-04_check5`; passed 2026-12-07), and today's `wp1_cal.bin` gives 8
   steps, residual ≤ 0.3 mm, drift at +3.0 cm ≤ 0.2 mm.
-- [ ] **Fill in the results** of [rig_test_2026-12-07.md](rig_test_2026-12-07.md) (Claude's, from
+- [ ] **Fill in the results** of [rig_test_2026-12-07.md](rig_tests/rig_test_2026-12-07.md) (Claude's, from
   your numbers). If probe vs WP1 passes:
   - WP1's procedure (from 3 cm above the measuring hole down to 3 cm below, back to the middle,
     leave it there)
@@ -143,21 +130,21 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
   `colcon build` and `colcon test` for `rig_controller`, `mgate5101_driver` and
   `linmot_serial_driver`, then `colcon test-result`. Run it only when the push changes a `.cpp`,
   `.hpp` or `CMakeLists.txt`, so pushes of docs stay fast. CI on GitHub
-  ([remaining_items_sketch.md](remaining_items_sketch.md), 58) only once someone else pushes.
+  ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), 58) only once someone else pushes.
   **Done when:** a push with a deliberately failing gtest is refused.
 - [ ] **B1. `controller_fixes`: finish, merge, check on the rig.** (yours; Claude's tests)
   29–32 are coded (`4c45298`). Left on the branch:
   - rebase onto `master` (after 74), and check `oscillator.yaml` keeps both
     `disable_timeout_ms: 3000` and 4300 rpm;
   - **56**, log when soft stop messages resume
-    ([remaining_items_sketch.md](remaining_items_sketch.md), 56);
+    ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), 56);
   - **45**, one line after `Driver fault:` (same sketch, 45; option (b));
   - **55**, units in `Drive status` (same sketch, 55);
   - 59's two details in `play_dat`'s record: the `limits` line's float noise
     (`0.11357500000000001` → `0.11358`) and `upright upright at`.
 
   **Done when:** the gtests pass (75), then
-  [controller_fixes_sketch.md](controller_fixes_sketch.md), section 5, on the rig. Its step 3
+  [controller_fixes_sketch.md](sketches/controller_fixes_sketch.md), section 5, on the rig. Its step 3
   (`systemctl stop` mid-wave at the fastest lab wave) also measures the time 29 bounds.
 - [ ] **56. The soft stop gap after start.** (rig; part of B1's rig check) In 1 of 3 restarts on
   2026-12-03, `No Soft stop message received` 0.88 s after `Managed nodes are active`. Fail-safe,
@@ -172,7 +159,7 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
   **Done when:** decided; if yes, `test_oscillator_centre.py`'s `run.sh` test covers the refusal.
 - [ ] **54. The oscillator's centre from `/etc/default/oscillator`: the rig check.** (rig) Code,
   tests and docs done 2026-11-18.
-  **Done when:** [oscillator_centre_sketch.md](oscillator_centre_sketch.md), *Check on the rig*,
+  **Done when:** [oscillator_centre_sketch.md](sketches/oscillator_centre_sketch.md), *Check on the rig*,
   passes; then retire the sketch.
 
 ---
@@ -186,16 +173,16 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
   **Done when:** one session's `.bin` and bags reach the laptop through the share alone, and the
   setup is in [windows/README.md](windows/README.md).
 - [ ] **77. The probe as a service on the RPi4.** (rig) Coded (`probe@.service`, `probe.sh`).
-  [wave_probe_sketch.md](wave_probe_sketch.md), item 2.
+  [wave_probe_sketch.md](sketches/wave_probe_sketch.md), item 2.
   **Done when:** after a reboot of the RPi4, `surface_elevation` publishes at 20 Hz in
   `/wavemakers/ladertanken` with no shell open.
 - [ ] **78. The probe's checks before it runs unattended.** (rig)
-  [wave_probe_sketch.md](wave_probe_sketch.md), item 4: unplug and reset (with the service), an
+  [wave_probe_sketch.md](sketches/wave_probe_sketch.md), item 4: unplug and reset (with the service), an
   hour's soak, the clocks over 1 h, the latency floor (`gpiomon`).
   **Done when:** each passes as written there.
 - [ ] **B6. The probe's stamp creep (~0.1 ms/min, on one clock).** (laptop; investigation) Log the
   raw (`t_send`, arrival) pairs behind a parameter that is off by default, and replay `ClockFit`
-  offline. [wave_probe_sketch.md](wave_probe_sketch.md), item 3. Needed for phase, not for the
+  offline. [wave_probe_sketch.md](sketches/wave_probe_sketch.md), item 3. Needed for phase, not for the
   gain; after 77 and 78.
 - [ ] **Record the probe's limits where it is used.** (Claude's docs) Below 1.0 s and steeper than
   1/40, use WP1 (decided from 12-01, 12-03 and 12-04): into
@@ -210,20 +197,23 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
 - [ ] **76. Docs: retire what is done.** (Claude's; new 2026-12-07)
   - [x] Done 2026-12-07: `catman_bin_sketch.md`, `probe_file_time_sketch.md` and
     `oscillator_gain_sketch.md` deleted; links point at `git show 97e32cf:<file>`.
-  - Bring the status lines of the sketches in [Sketches](#sketches) up to date.
-  - Move the rig test files into `rig_tests/` and drop `homework.md` once its items are in this
-    file.
+  - [x] Done 2026-12-07: the sketches' status lines are up to date.
+  - Drop the done sections of [remaining_items_sketch.md](sketches/remaining_items_sketch.md)
+    (57, 58, 59, 62–64, 66, 67).
+  - [x] Done 2026-12-07: the rig test files are in [rig_tests/](rig_tests/README.md), with an
+    index by date.
+  - Drop `homework.md` once its items are in this file.
 
   **Done when:** T9 passes and no sketch's status line names a finished item as open.
 - [ ] **61. Split `controller_node.cpp`.** (yours; after B1) 1483 lines, its test 2059. Lifecycle,
   goal execution, soft stop / fault handling in their own files, with no change in behaviour.
-  [remaining_items_sketch.md](remaining_items_sketch.md), 61.
+  [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 61.
   **Done when:** the gtests pass unchanged (75).
 - [ ] **65. Lint the Python.** (yours) `ruff` with `E,F,W,I,B`, line length 100; fix the first run
   in one commit, then add it to the hook. Touches every Python file: after B1 and the open
-  branches. [remaining_items_sketch.md](remaining_items_sketch.md), 65.
+  branches. [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 65.
 - [ ] **60. `test_driver`: move its three checks into `test_mapping`, delete the stub.** (Claude's;
-  driver tests only) [remaining_items_sketch.md](remaining_items_sketch.md), 60.
+  driver tests only) [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 60.
 - [ ] **Rig-agnostic configuration** ([Planned features](#rig-agnostic-configuration)). After B1.
   It is what 19 (the linear rigs) and the carriage wait for: without it each new rig copies a
   launch file.
@@ -249,14 +239,14 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
 
 - [ ] **79 (B4). Gain model, stage 0.** (yours; Claude's tests) `transfer_function` writes the raw
   error and the run's facts; `gain_model.py` pools every run into one curve with error bars.
-  [gain_estimation_sketch.md](gain_estimation_sketch.md), *Changes* 1–2. First in this tier: it
+  [gain_estimation_sketch.md](sketches/gain_estimation_sketch.md), *Changes* 1–2. First in this tier: it
   turns every probe run into a check of the table, and would have shown WP1's 6.2 % error
   (found only on 2026-12-01) and its curvature (12-04) as runs that disagree.
   **Done when:** the sketch's *Check* 1 reproduces the 2026-12-01 table within its error bars.
 - [ ] **B2. Go to position, steps 1–4.** (yours; Claude's tests)
-  [go_to_position_sketch.md](go_to_position_sketch.md). No rig needs it before the sloshing rig
+  [go_to_position_sketch.md](sketches/go_to_position_sketch.md). No rig needs it before the sloshing rig
   or the carriage (2027); step 2 (the trapezoid, a pure function) is a good evening on its own.
-- [ ] **B5. Drive correction.** (yours) [drive_correction_sketch.md](drive_correction_sketch.md).
+- [ ] **B5. Drive correction.** (yours) [drive_correction_sketch.md](sketches/drive_correction_sketch.md).
   After 79; uses its model as Ĥ.
 - [ ] **46 + 51. Vertical oscillator: with the load, and the experimenters' values.** (rig, with
   the experimenters) Record the measured motion with every run (decided 2026-12-02: no gain
@@ -268,17 +258,17 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
 - [ ] **49. The page's heartbeat margin.** (Pi; probably closes with no code)
   **Done when:** `journalctl -u wavemaker@ladertanken -u oscillator@ladertanken --since 2026-11-11 | grep 'No page acknowledged'`
   shows no gaps over 0.5 s (keep 1.5 s, close), or decides per
-  [remaining_items_sketch.md](remaining_items_sketch.md), 49. Check 57's browser test at the same
+  [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 49. Check 57's browser test at the same
   time (start and stop a wave from the page, no gaps).
 - [ ] **Trigger output** ([Planned features](#trigger-output)). First ask the lab's acquisition
   what it needs.
 - [ ] **19. Linear drives (lilletanken, mclab): set their units.** Deferred until they have
   gateways; after the rig-agnostic configuration.
-  [remaining_items_sketch.md](remaining_items_sketch.md), 19.
+  [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 19.
 - [ ] **50. Sloshing oscillator on the ladertanken Pi: the last check.** 2027, when the sloshing
   rig is connected. Steps: `git show 97e32cf:TODO.md`, item 50.
 - [ ] **52. `mgate_example`: `--step`, `--speed`, `--min`/`--max`; install it.** (Claude's;
-  optional) [remaining_items_sketch.md](remaining_items_sketch.md), 52.
+  optional) [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 52.
 - [ ] **53. One shared gateway connection for both ladertanken drives.** Only if the gateway's
   own resends become a problem. Remedies in order: `git show 97e32cf:TODO.md`, item 53.
 
@@ -294,7 +284,7 @@ run them before each rig day and after each merge.
 | S1 | laptop | the Python | `python3 -m pytest -q -p no:cacheprovider rig_controller/test rig_web/test wave_probe/test` | all pass (440 on 2026-12-07) |
 | S2 | laptop | the C++ | `cd ~/ros_ws && colcon build --packages-up-to rig_controller && colcon test --packages-select rig_controller mgate5101_driver linmot_serial_driver && colcon test-result --verbose` | `0 errors, 0 failures` |
 | S3 | laptop | branches | `git branch -a --no-merged master` | only branches with an open item here (B1, B2, B4–B6, `feat-carriage` if kept) |
-| S4 | laptop | the analysis chain, end to end | `transfer_function` on `~/wave_sessions/2026-12-04_check5` (both instruments, play a) with today's code | WP1 1.003 / probe 0.983 at 1.0 s, as recorded in [rig_test_2026-12-04.md](rig_test_2026-12-04.md) |
+| S4 | laptop | the analysis chain, end to end | `transfer_function` on `~/wave_sessions/2026-12-04_check5` (both instruments, play a) with today's code | WP1 1.003 / probe 0.983 at 1.0 s, as recorded in [rig_test_2026-12-04.md](rig_tests/rig_test_2026-12-04.md) |
 | S5 | both Pis | what is deployed | `git -C ~/ros_ws/src/hydrolab_rigs describe --always --dirty --exclude='*'` and `git status -s` | the commit on `master` that passed S1–S2, not `-dirty`, no stash |
 | S6 | RPi5 | the journal since the last check | `journalctl -u wavemaker@ladertanken -u oscillator@ladertanken --since <date> \| grep -E 'No Soft stop\|No page acknowledged\|Driver fault\|ERROR'` | each line explained by an item above |
 | S7 | RPi4 | the probe | `systemctl status probe@…`, `ros2 topic hz .../surface_elevation`, `chronyc tracking` | 20 Hz; offset below 1 ms |
@@ -579,7 +569,7 @@ the rig.
 Pool every run's transfer gain (from `transfer_function` today, and live from a wave probe on a
 topic later) into one smooth gain model per wavemaker, with an error bar per period. The model
 flags runs that disagree with it and prints a suggested gain table. The design is in
-[gain_estimation_sketch.md](gain_estimation_sketch.md).
+[gain_estimation_sketch.md](sketches/gain_estimation_sketch.md).
 
 **When:** not started. Stage 0 (offline pooling) needs nothing new; the live stages need a probe
 on a topic. Item 43 first.

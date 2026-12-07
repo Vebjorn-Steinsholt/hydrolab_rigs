@@ -373,7 +373,7 @@ same day with the MGate fault value `0x0002`). Step 7 waits for the sloshing rig
 ## The probe Pi (RPi4)
 
 The HC-SR04 wave probe ([wave_probe/README.md](../wave_probe/README.md); background in
-[wave_probe_sketch.md](../wave_probe_sketch.md)) runs on its own RPi4
+[wave_probe_sketch.md](../sketches/wave_probe_sketch.md)) runs on its own RPi4
 (Ubuntu Server 24.04, ROS 2 Jazzy, user `WP`, wired Ethernet), not on a rig Pi.
 
 | File | What |

@@ -2,12 +2,12 @@
 
 An action `go_to_position` that moves a rig to an absolute position with a given maximum
 velocity and acceleration, for CLI users. The behaviour, the interface and the reasons for an
-action are in [TODO.md](TODO.md), *Go to position*; this sketch is how to build it, and where it
+action are in [TODO.md](../TODO.md), *Go to position*; this sketch is how to build it, and where it
 differs from the TODO (decisions 1–5).
 
-**Status (2026-12-03):** not started. Checked against `wave-probe` at `e7bd79b`; line numbers hold
-for that commit (tonight's A2 work doesn't touch these files). Branch `go-to-position` from
-tonight's `wave-probe` commit.
+**Status (2026-12-07):** not started; no branch yet. Checked against `wave-probe` at `e7bd79b`;
+the files it changes are unchanged since, so its line numbers still hold. Branch
+`go-to-position` from `master` once TODO 74 has merged `wave-probe`.
 
 **B1 (`controller_fixes`) overlap:** B1 changes `controller_node.cpp` at lines 107–113 (travel
 parameters), 192 and 1408 (`driver_address_`) and 1468–1470 (comments at the end of the class),
