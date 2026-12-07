@@ -1398,6 +1398,10 @@ private:
     }
 
     RCLCPP_ERROR(get_logger(), "Driver fault: %s", reason.c_str());
+    RCLCPP_ERROR(
+      get_logger(), 
+      "The lifecycle manager will now report this node as down; those errors follow "
+      "from this fault.");
     abort_active_goal();
     fault_transition_pending_.store(true);
     trigger_transition(lifecycle_msgs::msg::Transition::TRANSITION_DEACTIVATE);
