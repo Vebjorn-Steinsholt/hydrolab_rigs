@@ -84,43 +84,6 @@ subscription, line 614. The `if` that logs `Soft stop connected` becomes three l
 pause, none.
 
 
-## 45. A drive fault logs a burst of lifecycle errors
-
-**Decision: option (b), plus one line from the controller.** Keep today's path: deactivate,
-`ERROR`, then `on_error` releases. The unit test `DriverFaultReleasesResourcesAndAllowsReconfigure`
-covers it, and the drive is released even without a lifecycle manager. With option (a),
-releasing the drive would depend on the manager. The burst of errors stays, but the line before
-it explains it.
-
-**Change.** `rig_controller/src/controller_node.cpp`, `process_driver_fault()`, line 1400:
-
-```cpp
-    if (get_current_state().id() != lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
-      RCLCPP_WARN(
-        get_logger(), "Driver fault occurred but node is not active: %s", reason.c_str());
-      return;
-    }
-
-    RCLCPP_ERROR(get_logger(), "Driver fault: %s", reason.c_str());
-    RCLCPP_ERROR(                                                                         // NEW
-      get_logger(),                                                                       // NEW
-      "The lifecycle manager will now report this node as down; those errors follow "     // NEW
-      "from this fault.");                                                                // NEW
-    abort_active_goal();
-    fault_transition_pending_.store(true);
-    trigger_transition(lifecycle_msgs::msg::Transition::TRANSITION_DEACTIVATE);
-  }
-```
-
-`ERROR`, not `INFO`, so `grep ERROR` (rpi/README *Troubleshooting*) shows it right under
-`Driver fault:`.
-
-**Docs (Claude):** `rpi/README.md`, *Troubleshooting*, a row: many `ERROR` lines and
-`CRITICAL FAILURE ... IS DOWN` → search for `Driver fault:` first, the rest follows from it
-(the F2026 example).
-
-**Test (Claude):** `DriverFaultReleasesResourcesAndAllowsReconfigure` also checks that the line
-is logged once, after `Driver fault:`.
 
 ## 49. The page's heartbeat margin
 

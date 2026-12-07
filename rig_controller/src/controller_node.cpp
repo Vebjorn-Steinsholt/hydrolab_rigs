@@ -614,8 +614,14 @@ public:
     soft_stop_subscription_ = create_subscription<std_msgs::msg::Bool>(
         "soft_stop", rclcpp::QoS(1).reliable().transient_local(),
       [this](const std_msgs::msg::Bool & msg) {
-        if (soft_stop_last_msg_ns_.exchange(steady_now_ns()) == 0) {
+        const int64_t now_ns = steady_now_ns();
+        const int64_t previous_ns = soft_stop_last_msg_ns_.exchange(now_ns);
+        if (previous_ns == 0) {
           RCLCPP_INFO(get_logger(), "Soft stop connected");
+        } else if (now_ns - previous_ns > soft_stop_timeout_ns_) {
+          RCLCPP_WARN(
+            get_logger(), "Soft stop messages resumed after %.0f ms",
+            (now_ns - previous_ns) / 1e6);
         }
         const bool was_stopped = soft_stopped_.exchange(msg.data);
         if (msg.data && !was_stopped) {

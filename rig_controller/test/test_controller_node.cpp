@@ -860,6 +860,87 @@ TEST_F(ControllerNodeTest, SoftStopServedDuringBlockingActivate)
   node_thread.join();
 }
 
+namespace
+{
+
+// Item 56: configure a controller (default soft_stop_timeout_s 0.2) and publish released every
+// 50 ms for 0.5 s, then pause_ms without messages, then 0.5 s more. Returns the "resumed after"
+// lines logged.
+std::vector<std::string> soft_stop_resume_lines(const std::string & ns, int pause_ms)
+{
+  LogCapture log;
+  auto node = std::make_shared<ControllerNode>(
+    rclcpp::NodeOptions()
+    .arguments({"--ros-args", "-r", "__ns:=" + ns})
+    .parameter_overrides({
+      rclcpp::Parameter("wavemaker_type", "piston"),
+      rclcpp::Parameter("travel_minimum_m", 0.0),
+      rclcpp::Parameter("travel_maximum_m", 0.5),
+      rclcpp::Parameter("upright_position_m", 0.25),
+      rclcpp::Parameter("water_depth", 1.0),
+      rclcpp::Parameter("flap_attachment_height", 0.0),
+      rclcpp::Parameter("actuator_upright_angle_deg", 0.0),
+    }),
+    [](rclcpp_lifecycle::LifecycleNode &) {return std::make_unique<FakeActuator>();});
+  EXPECT_EQ(
+    node->trigger_transition(lifecycle_msgs::msg::Transition::TRANSITION_CONFIGURE).id(),
+    lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
+  rclcpp::executors::MultiThreadedExecutor executor;
+  executor.add_node(node->get_node_base_interface());
+  std::thread spin_thread([&executor]() {executor.spin();});
+
+  auto soft_stop_node = std::make_shared<rclcpp::Node>(
+    "soft_stop_publisher", rclcpp::NodeOptions().arguments({"--ros-args", "-r", "__ns:=" + ns}));
+  auto publisher = soft_stop_node->create_publisher<std_msgs::msg::Bool>(
+    "soft_stop", rclcpp::QoS(1).reliable().transient_local());
+  std_msgs::msg::Bool released;
+  released.data = false;
+  auto publish_for = [&](std::chrono::milliseconds duration) {
+      const auto end = std::chrono::steady_clock::now() + duration;
+      while (std::chrono::steady_clock::now() < end) {
+        publisher->publish(released);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      }
+    };
+  publish_for(std::chrono::milliseconds(500));
+  std::this_thread::sleep_for(std::chrono::milliseconds(pause_ms));
+  publish_for(std::chrono::milliseconds(500));
+
+  executor.cancel();
+  spin_thread.join();
+  EXPECT_EQ(LogCapture::count("Soft stop connected"), 1);
+  std::vector<std::string> resumed;
+  {
+    std::lock_guard<std::mutex> lock(LogCapture::mutex);
+    for (const auto & line : LogCapture::lines) {
+      if (line.find("Soft stop messages resumed after") != std::string::npos) {
+        resumed.push_back(line);
+      }
+    }
+  }
+  return resumed;
+}
+
+}  // namespace
+
+TEST_F(ControllerNodeTest, SoftStopResumeLogsTheGapOnce)
+{
+  const auto resumed = soft_stop_resume_lines("/soft_stop_resume_test", 400);
+  ASSERT_EQ(resumed.size(), 1u);
+  // "... resumed after 452 ms": the 400 ms pause plus up to one 50 ms publish interval.
+  double gap_ms = 0.0;
+  ASSERT_EQ(
+    std::sscanf(resumed[0].c_str(), "Soft stop messages resumed after %lf ms", &gap_ms), 1)
+    << resumed[0];
+  EXPECT_GE(gap_ms, 400.0);
+  EXPECT_LE(gap_ms, 600.0);
+}
+
+TEST_F(ControllerNodeTest, SoftStopWithoutGapLogsNoResume)
+{
+  EXPECT_TRUE(soft_stop_resume_lines("/soft_stop_no_gap_test", 0).empty());
+}
+
 TEST_F(ControllerNodeTest, SinusoidalGoalBlendsFromMeasuredPosition)
 {
   FakeActuator * fake = nullptr;
