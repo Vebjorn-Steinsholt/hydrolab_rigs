@@ -83,7 +83,8 @@ switched off from LinMot-Talk (take control, switch off, release control).
 ## Open
 
 Parked until the sloshing rig is connected again (2027, TODO 50). Work for all rigs, such as
-go-to-position, is in [TODO.md](TODO.md#planned-features-all-rigs).
+go-to-position, is in [TODO.md](TODO.md) (B2,
+[go_to_position_sketch.md](sketches/go_to_position_sketch.md)).
 
 - [ ] Pregenerated goals: check the peak acceleration taken from the samples.
 - [ ] `play_dat.py` for pregenerated goals (low priority): smooth the data (low-pass) and check

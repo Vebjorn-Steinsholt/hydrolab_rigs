@@ -3,14 +3,11 @@
 The previous sketch (controller and driver fixes, items 20, 21, 22, 24, 25) is done and in the
 git history (`git show ca87b35:sketch.md`).
 
-**Status (2026-12-07):** section 1 (item 36) is done (fix in `bf0d19b`, gtest in `616cfa9`)
-and passed on the rig on 2026-12-03. Sections 2–4 (items 29–32) are coded on the branch
-`controller_fixes` (`4c45298`), not yet merged. Left (TODO B1): rebase onto `master` after TODO
-74, then section 5's rig check; then retire this sketch. The line numbers below are as of commit
-`05e2994` (2026-11-05) and are a few lines off on today's code, for example 607-608 is 611-612.
-Each change names the function or block it goes in, so find it by that. Item 56
-(log when soft stop messages resume) builds on section 1: see
-[remaining_items_sketch.md](remaining_items_sketch.md).
+**Status (2026-12-07):** coding, on `controller_fixes` (rebased onto `wave-probe`, `1245f3e`).
+Sections 1–4 (36, 29–32) are done with their gtests; 36 passed on the rig on 2026-12-03.
+**Next:** 56, 55 and 45 on the same branch
+([remaining_items_sketch.md](remaining_items_sketch.md)); after the merge, section 5 on the rig;
+then retire this sketch.
 
 ## Problem
 
@@ -119,7 +116,7 @@ Check both cases on the rig after the fix (section 5).
 is the gtest `SoftStopServedDuringBlockingActivate` (`test_controller_node.cpp`, `616cfa9`):
 `FakeActuator::start_delay` of 1 s, transitions through `controller/change_state`, the default
 0.2 s timeout. It passes with the fix and failed 3 of 3 on a scratch build without it. All 55
-gtests pass. Left: the rig check (homework.md, rig step 2).
+gtests pass. Passed on the rig on 2026-12-03.
 
 
 ## 2. A shorter timeout for `disable()` (item 29)

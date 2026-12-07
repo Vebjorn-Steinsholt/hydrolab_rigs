@@ -5,12 +5,11 @@ why. Items 29, 30, 31, 32 and 36 are in [controller_fixes_sketch.md](controller_
 54 in [oscillator_centre_sketch.md](oscillator_centre_sketch.md), and the long-term part of 43 in
 [gain_estimation_sketch.md](gain_estimation_sketch.md).
 
-**Status (2026-12-07):** open: 19, 45, 49, 52, 55, 56, 60, 61, 65, and 58's later part (CI);
-45, 55 and 56 go into `controller_fixes` (TODO B1). The done items' sections (57–59, 62–64, 66,
-67; 59 and 66 passed on the rig on 2026-12-03) were dropped on 2026-12-07: read them with
-`git show 80f4ed1:remaining_items_sketch.md`. Checked against `master` at `9ac7b46`, with line
-numbers and the code around each change; not checked since. Each change names the function or block it goes in
-(item 62); line numbers hold for the commit given.
+**Status (2026-12-07):** open: 19, 45, 49, 52, 55, 56, 60, 61, 65, and 58's later part (CI).
+**Next:** 56, 55 and 45 on `controller_fixes` (TODO B1). Their code blocks are from `89ad9e4`;
+line numbers have moved a few lines since, so find each block by its function. 61, 60 and 52
+have no code blocks yet. The done items' sections (57–59, 62–64, 66, 67) are in
+`git show 80f4ed1:remaining_items_sketch.md`.
 
 **No sketch, on purpose:**
 
@@ -132,7 +131,8 @@ IndraWorks:
   vertical oscillator (TODO 51, COMMISSIONING.md *The oscillator drive*).
 
 Then delete the stale `min_position_m`/`max_position_m` keys. Check with
-`play_dat <file> <rig> --dry-run` that the printed limits are plausible, before any move. Do *Rig-agnostic configuration* (Planned features) first, so the
+`play_dat <file> <rig> --dry-run` that the printed limits are plausible, before any move. Do the rig-agnostic configuration
+([rig_agnostic_config_sketch.md](rig_agnostic_config_sketch.md)) first, so the
 two rigs don't each copy a launch file.
 
 ## 61. Split `controller_node.cpp`

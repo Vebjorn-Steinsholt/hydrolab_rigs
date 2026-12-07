@@ -5,12 +5,9 @@ the heights it was held at, finds the still steps, and gives the slope, the resi
 curvature and the zero's drift. It replaces reading 13 values off the screen and fitting them by
 hand, and it shows the curve that misled 2026-12-04.
 
-**Status (2026-12-07):** coded, tests and docs done, *Check* passes on the laptop; today's
-`wp1_cal.bin` remains (TODO 72). A step's reading changed from median to mean (decision 3), and the
-procedure is the lab's (decision 1: lowered hole by hole, back to the middle). The tool below
-was run again on the two calibration records of 2026-12-04 from the stick (`cAL_probe412.bin`,
-`check_probe412.bin`, copied to `~/wave_sessions/2026-12-04_check5`): see *Check*. Committed
-in `80f4ed1`.
+**Status (2026-12-07):** coded, rig check left. Tool, tests and docs in `80f4ed1` (lint
+`f790b18`); *Check* passes on the laptop. **Next:** today's `wp1_cal.bin` at the rig (TODO 72),
+then retire this sketch.
 
 ## Problem
 
