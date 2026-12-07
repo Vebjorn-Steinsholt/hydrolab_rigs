@@ -89,6 +89,18 @@ struct LogCapture
     }
     return n;
   }
+
+  // The index of the first line containing part, or -1.
+  static int index_of(const std::string & part)
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+      if (lines[i].find(part) != std::string::npos) {
+        return static_cast<int>(i);
+      }
+    }
+    return -1;
+  }
 };
 
 class FakeActuator final : public rig_controller::Actuator
@@ -1367,6 +1379,7 @@ TEST_F(ControllerNodeTest, DriverFaultReleasesResourcesAndAllowsReconfigure)
   executor.add_node(node->get_node_base_interface());
 
   // The fault timer deactivates, on_deactivate returns ERROR, and on_error releases everything.
+  LogCapture log;
   fake->fault_callback_("test fault");
   fake = nullptr;  // destroyed by release_resources()
   ASSERT_TRUE(
@@ -1376,6 +1389,13 @@ TEST_F(ControllerNodeTest, DriverFaultReleasesResourcesAndAllowsReconfigure)
   EXPECT_GE(stops.load(), 1);
   EXPECT_EQ(destructions.load(), 1);  // on_error freed the actuator
   EXPECT_EQ(factory_calls, 1);
+  // Item 45: one line right after `Driver fault:` says the lifecycle manager's errors follow.
+  const int fault_line = LogCapture::index_of("Driver fault: test fault");
+  ASSERT_GE(fault_line, 0);
+  EXPECT_EQ(
+    LogCapture::index_of("The lifecycle manager will now report this node as down"),
+    fault_line + 1);
+  EXPECT_EQ(LogCapture::count("those errors follow from this fault"), 1);
 
   // Configuring again creates a new actuator and the node can be activated.
   ASSERT_EQ(

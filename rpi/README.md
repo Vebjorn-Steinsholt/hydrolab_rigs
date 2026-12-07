@@ -206,6 +206,7 @@ journalctl -u wavemaker@ladertanken --no-pager -o cat | grep hydrolab_rigs
 | Start fails with `Unit soft_stop@ladertanken.service not found` | `soft_stop@.service` is not installed: see *Install*. |
 | `ros2` commands on another computer do not see the wavemaker | That computer uses another ROS domain or another DDS (`RMW_IMPLEMENTATION`). The Pi uses the default, Fast DDS. |
 | `status` shows `failed` after a stop | Check the journal around the stop for `ERROR` lines. |
+| About ten `ERROR` lines at once, with `CRITICAL FAILURE: SERVER controller IS DOWN` and `No transition matching` | A drive fault: search for `Driver fault:` first (e.g. `Driver fault: drive error F2026`, drive power off). The line after it says the rest follows from it: the controller has already released the drive, and the lifecycle manager reports it as down. A service restart recovers. |
 | Start fails with `… only the vertical oscillator can run with …` | The sloshing oscillator and the wavemaker cannot run together: stop the one that runs first. Also shown for a moment while the oscillator unit is still starting (`runs 'unknown'`); try again a few seconds later. |
 | Start fails with `port 8080 is in use` (or `8081`) | Something else serves the unit's web port, usually a `ros2 launch` started by hand. Stop it first. |
 
