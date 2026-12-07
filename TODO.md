@@ -130,7 +130,7 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
   `colcon build` and `colcon test` for `rig_controller`, `mgate5101_driver` and
   `linmot_serial_driver`, then `colcon test-result`. Run it only when the push changes a `.cpp`,
   `.hpp` or `CMakeLists.txt`, so pushes of docs stay fast. CI on GitHub
-  ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), 58) only once someone else pushes.
+  ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), *58, later: CI*) only once someone else pushes.
   **Done when:** a push with a deliberately failing gtest is refused.
 - [ ] **B1. `controller_fixes`: finish, merge, check on the rig.** (yours; Claude's tests)
   29–32 are coded (`4c45298`). Left on the branch:
@@ -198,8 +198,8 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
   - [x] Done 2026-12-07: `catman_bin_sketch.md`, `probe_file_time_sketch.md` and
     `oscillator_gain_sketch.md` deleted; links point at `git show 97e32cf:<file>`.
   - [x] Done 2026-12-07: the sketches' status lines are up to date.
-  - Drop the done sections of [remaining_items_sketch.md](sketches/remaining_items_sketch.md)
-    (57, 58, 59, 62–64, 66, 67).
+  - [x] Done 2026-12-07: the done sections of
+    [remaining_items_sketch.md](sketches/remaining_items_sketch.md) dropped.
   - [x] Done 2026-12-07: the rig test files are in [rig_tests/](rig_tests/README.md), with an
     index by date.
   - Drop `homework.md` once its items are in this file.

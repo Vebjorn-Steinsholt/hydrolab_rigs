@@ -13,7 +13,7 @@ What to do with each, as of 2026-12-07 (item numbers are [TODO.md](../TODO.md)'s
 |---|---|---|
 | [probe_calibration_sketch.md](probe_calibration_sketch.md) | 72 | Coded; retire after today's `wp1_cal.bin` |
 | [controller_fixes_sketch.md](controller_fixes_sketch.md) | 29–32 (coded on `controller_fixes`, `4c45298`) | Retire after B1's rig check (section 5) |
-| [remaining_items_sketch.md](remaining_items_sketch.md) | 19, 45, 49, 52, 55, 56, 60, 61, 65 | Drop the done sections (57, 58, 59, 62–64, 66, 67) |
+| [remaining_items_sketch.md](remaining_items_sketch.md) | 19, 45, 49, 52, 55, 56, 60, 61, 65; 58's CI | Keep; retire once its open items are done or moved |
 | [oscillator_centre_sketch.md](oscillator_centre_sketch.md) | 54 | Retire after its *Check on the rig* |
 | [wave_probe_sketch.md](wave_probe_sketch.md) | 77, 78 | Keep for 77, 78 and B6 |
 | [go_to_position_sketch.md](go_to_position_sketch.md) | *Go to position* (B2) | Keep; checked against `e7bd79b` |

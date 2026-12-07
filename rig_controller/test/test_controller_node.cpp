@@ -38,7 +38,7 @@ namespace
 using MoveRig = rig_interfaces::action::MoveRig;
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
 
-// Keeps every log line while it lives, and still prints them (remaining_items_sketch, 66).
+// Keeps every log line while it lives, and still prints them (git show 80f4ed1:remaining_items_sketch.md, 66).
 // The output handler is a plain function pointer, so the state is static: one at a time.
 struct LogCapture
 {
