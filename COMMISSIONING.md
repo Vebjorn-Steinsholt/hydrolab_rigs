@@ -780,7 +780,7 @@ sudo systemctl restart oscillator@ladertanken
 
 - Note per step: stroke reached, lag, distortion, RMS and peaks in 10-100 Hz (part B), the
   mechanic's notes. Commit the chosen value from the PC and update TODO 51.
-- The stroke at 0.5 s goes into the gain table (`oscillator_gain_sketch.md`, part C) if the
+- The stroke at 0.5 s goes into the gain table (`git show 97e32cf:oscillator_gain_sketch.md`, part C; dropped 2026-12-02) if the
   drive stays in 0x001B.
 
 ### Backups (USB stick `LADERSCHTIC`)
