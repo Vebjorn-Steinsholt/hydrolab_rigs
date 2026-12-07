@@ -318,8 +318,9 @@ class PlayRecord:
         self.line(f'folder       {os.getcwd()}')
         self.line(f'commit       {self.commit}')
         self.line(f'namespace    {limits.namespace if limits else "-"}')
-        self.line(f'limits       upright {lim["upright_m"]} m, {lim["min_m"]}..{lim["max_m"]} m, '
-                  f'{lim["max_velocity_mps"]} m/s')
+        self.line(f'limits       upright {lim["upright_m"]:+.4f} m, '
+                  f'{lim["min_m"]:+.5f}..{lim["max_m"]:+.5f} m, '
+                  f'{lim["max_velocity_mps"]:.4f} m/s')
 
     def line(self, text: str):
         self.file.write(text + '\n')
@@ -403,7 +404,7 @@ def play(runs: list[Run], sample_interval_s: float, rig: str, ros_args: list[str
             cross_check_limits(node, limits)
         code, text = return_to_upright(node)
         if record:
-            record.line(f'upright {text}')
+            record.line(text)
         if code:
             return code
         t0_s, previous = None, None
