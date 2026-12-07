@@ -386,6 +386,38 @@ TEST_F(IndraDriveActuatorTest, ReadsDrivePositionBackInMetres)
   actuator.stop();
 }
 
+// Item 55: the `Drive status` line (status(), from describe()) names the drive's own units.
+TEST_F(IndraDriveActuatorTest, LinearDriveStatusSaysMillimetres)
+{
+  FakeMGate fake;
+  auto node = vertical_node("actuator_linear_units_test", vertical_options(fake.port()));
+  rig_controller::IndraDriveActuator actuator(*node);
+
+  ASSERT_TRUE(actuator.start(node->get_logger()));
+  const std::string status = actuator.status();
+  EXPECT_NE(status.find(" mm vel="), std::string::npos) << status;
+  EXPECT_NE(status.find(" 10 mm/min diag="), std::string::npos) << status;
+  EXPECT_EQ(status.find("deg"), std::string::npos) << status;
+  EXPECT_EQ(status.find("rpm"), std::string::npos) << status;
+
+  actuator.stop();
+}
+
+TEST_F(IndraDriveActuatorTest, AngularDriveStatusSaysDegrees)
+{
+  FakeMGate fake;
+  auto node = actuator_node("actuator_angular_units_test", actuator_options(fake.port()));
+  rig_controller::IndraDriveActuator actuator(*node);
+
+  ASSERT_TRUE(actuator.start(node->get_logger()));
+  const std::string status = actuator.status();
+  EXPECT_NE(status.find(" deg vel="), std::string::npos) << status;
+  EXPECT_NE(status.find(" rpm diag="), std::string::npos) << status;
+  EXPECT_EQ(status.find("mm"), std::string::npos) << status;
+
+  actuator.stop();
+}
+
 TEST_F(IndraDriveActuatorTest, SpeedCapClampedToDriveMaximum)
 {
   FakeMGate fake;

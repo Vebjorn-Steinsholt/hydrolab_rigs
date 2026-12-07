@@ -66,6 +66,9 @@ struct IndraDriveConfig {
     double max_position = 500.0;
     double max_velocity_rpm = 100.0;
     double in_position_tol_deg = 0.1;  // S-0-0057 position window
+    // Labels for describe(); the values are in the drive's own units.
+    std::string position_unit = "deg";
+    std::string velocity_unit = "rpm";
 
     int step_timeout_ms = 10000;  // per state-machine step in enable()
     int disable_timeout_ms = 3000;  // each of the two waits in disable(): standstill, torque off

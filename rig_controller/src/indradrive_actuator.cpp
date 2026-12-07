@@ -124,6 +124,9 @@ IndraDriveActuator::IndraDriveActuator(rclcpp_lifecycle::LifecycleNode & node)
     const double b = scale_.to_drive(node.get_parameter("travel_maximum_m").as_double());
     drive_config.min_position = std::min(a, b);
     drive_config.max_position = std::max(a, b);
+    // The vertical oscillator's T2 tags (COMMISSIONING.md). Check them for item 19's drives.
+    drive_config.position_unit = "mm";
+    drive_config.velocity_unit = "10 mm/min";
   }
   drive_config.max_velocity_rpm = node.get_parameter("max_velocity_rpm").as_double();
   drive_config.in_position_tol_deg = node.get_parameter("in_position_tol_deg").as_double();

@@ -91,11 +91,13 @@ std::string IndraDrive::describe() const {
 
     char buf[200];
     std::snprintf(buf, sizeof(buf),
-                  "SW=0x%04X %s %s%s%s%s pos=%10.4f deg vel=%9.4f rpm diag=%X%04X slave=%s",
+                  "SW=0x%04X %s %s%s%s%s pos=%10.4f %s vel=%9.4f %s diag=%X%04X slave=%s",
                   sw, in_operating_mode(sw) ? "OM" : "PM", kReady[(sw >> 14) & 0x3u],
                   (sw & indra_sw::kClass1Error) ? " ERROR" : "",
                   (sw & indra_sw::kClass2Warning) ? " warn" : "",
-                  (sw & indra_sw::kTargetReached) ? " inpos" : "", position_deg(), velocity_rpm(),
+                  (sw & indra_sw::kTargetReached) ? " inpos" : "",
+                  position_deg(), cfg_.position_unit.c_str(),
+                  velocity_rpm(), cfg_.velocity_unit.c_str(),
                   static_cast<unsigned>((diag >> 16) & 0xFu), static_cast<unsigned>(diag & 0xFFFFu),
                   slave_live() ? "live" : "DOWN");
     return buf;
