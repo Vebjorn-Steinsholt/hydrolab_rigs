@@ -514,7 +514,7 @@ to the `.dat`, and prints its name; a second play in the same second gets `-2`. 
 ```text
 commit       616cfa9
 command      play_dat session_waves.dat ladertanken
-upright upright at 0.0001 m
+upright at 0.0001 m
 file t0      2026-12-03T10:15:03.412+01:00  1796289303.412
 run 0   regular   sent      2026-12-03T10:15:03.412+01:00
 run 0   regular   SUCCEEDED 2026-12-03T10:15:41.430+01:00
@@ -523,7 +523,9 @@ run 0   regular   SUCCEEDED 2026-12-03T10:15:41.430+01:00
 - The header also has the time, the folder, the namespace and the limits used.
 - `WARNING` as the first line (and in the terminal) means the computer had local changes: the
   commit alone doesn't say which code ran.
-- `upright`: the flap is returned to upright before the first goal; this is the result.
+- `upright at`: the flap is returned to upright before the first goal; this is the result. If
+  it fails, the line says `return_to_upright:` or `no reply from return_to_upright`, and no goal
+  is sent.
 - `file t0`: the wall time of the file's time 0. `probe_bag_to_csv --played <record>` uses it
   as time 0 ([wave_probe/README.md](wave_probe/README.md)). With `--runs`, a new line each time
   the timeline restarts.

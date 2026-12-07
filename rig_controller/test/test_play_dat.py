@@ -693,8 +693,7 @@ def test_record_header_and_goal_lines_before_close(tmp_path, monkeypatch):
     assert 'command      play_dat a.dat --runs 1' in lines
     assert 'commit       abc1234' in lines
     assert 'namespace    -' in lines
-    assert any(line.startswith('limits       upright 0.0 m, -0.1..0.1 m, 0.54 m/s')
-               for line in lines)
+    assert 'limits       upright +0.0000 m, -0.10000..+0.10000 m, 0.5400 m/s' in lines
     t0 = [line for line in lines if line.startswith('file t0 ')]
     assert len(t0) == 1 and t0[0].endswith('  1796200000.000')
     goals = [line for line in lines if line.startswith('run ')]
@@ -709,6 +708,17 @@ def test_record_warns_first_about_local_changes(tmp_path, monkeypatch):
     record.close()
     assert record_lines(record.path)[0].startswith('WARNING ')
     assert 'abc1234-dirty' in record_lines(record.path)[0]
+
+
+def test_record_limits_are_rounded(tmp_path, monkeypatch):
+    """The yaml's limits in degrees come out with float noise; the record rounds them."""
+    monkeypatch.setattr(pd.rig_limits, 'source_commit', lambda: 'abc1234')
+    noisy = {'upright_m': 1e-17, 'min_m': -0.11357500000000001, 'max_m': 0.11357500000000001,
+             'max_velocity_mps': 0.59466666666666668}
+    record = pd.PlayRecord(str(tmp_path / 'a.dat'), ['play_dat', 'a.dat'], None, noisy)
+    record.close()
+    assert 'limits       upright +0.0000 m, -0.11358..+0.11358 m, 0.5947 m/s' in \
+        record_lines(record.path)
 
 
 def test_two_records_in_one_second_get_two_files(tmp_path, monkeypatch):
@@ -800,7 +810,8 @@ def test_play_goes_upright_then_plays_and_records_every_goal(tmp_path, fake_cont
     assert upright_at < log.index('Accepted pregenerated goal')
     assert log.count('Accepted pregenerated goal') == 2
     # 59: the record says so too, in order.
-    assert lines.index('upright upright at 0.0000 m') < lines.index(
+    assert not any(line.startswith('upright upright') for line in lines)
+    assert lines.index('upright at 0.0000 m') < lines.index(
         next(line for line in lines if line.startswith('file t0 ')))
     assert sum(line.startswith('file t0 ') for line in lines) == 1
     assert goal_events(lines) == [(0, 'sent'), (0, 'SUCCEEDED'), (1, 'sent'), (1, 'SUCCEEDED')]
@@ -811,7 +822,7 @@ def test_refused_upright_stops_before_any_goal(tmp_path, fake_controller):
     code, lines = play_file(tmp_path)
     assert code == 3
     assert 'Accepted' not in log_path.read_text()
-    assert any(line.startswith('upright return_to_upright: status 2: ') for line in lines)
+    assert any(line.startswith('return_to_upright: status 2: ') for line in lines)
     assert goal_events(lines) == []
     assert not any(line.startswith('file t0 ') for line in lines)
 
