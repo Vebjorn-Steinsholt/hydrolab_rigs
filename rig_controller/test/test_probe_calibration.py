@@ -111,6 +111,20 @@ def drift_lines(out):
     return re.findall(r'^drift\s+([-+\d.]+) mm at ([-+\d.]+) cm', out, re.M)
 
 
+def listed_steps(err):
+    """The refusal's step list: (number, reading, discarded) per step."""
+    return [(int(number), float(level), bool(mark)) for number, level, mark in
+            re.findall(r'^\s+(\d+)\s+[\d.]+ s\s+[\d.]+ s\s+(-?[\d.]+)(  discarded)?$',
+                       err, re.M)]
+
+
+def discarded_lines(out):
+    """The result's discarded lines: (step number, reading)."""
+    return [(int(number), float(level)) for number, level in
+            re.findall(r'^discarded\s+step (\d+) at [\d.]+ s \([\d.]+ s\), reading (-?[\d.]+)$',
+                       out, re.M)]
+
+
 def residuals_mm(out):
     """The table's residual column."""
     return [float(m) for m in re.findall(r'^\s+[-+\d.]+\s+[\d.]+\s+-?[\d.]+\s+([-+\d.]+)$',
@@ -231,9 +245,10 @@ def test_step_count_is_checked(tmp_path, capsys, heights_cm):
     code, out, err = run(capsys, record, heights_cm)
     assert code == 1
     assert f'8 still steps found, {len(heights_cm)} heights given' in err
-    listed = re.findall(r'^\s+[\d.]+ s\s+[\d.]+ s\s+(-?[\d.]+)$', err, re.M)
-    assert len(listed) == 8, err
-    np.testing.assert_allclose([float(v) for v in listed], levels, atol=1e-4)
+    listed = listed_steps(err)
+    assert [number for number, _, _ in listed] == list(range(1, 9)), err
+    np.testing.assert_allclose([level for _, level, _ in listed], levels, atol=1e-4)
+    assert not any(discarded for _, _, discarded in listed)
     assert 'slope' not in out
 
 
@@ -284,3 +299,94 @@ def test_noisier_steps_are_still_steps(tmp_path, capsys):
     assert '8 still steps' in out
     assert number_after('slope', out) == pytest.approx(STRAIGHT_SLOPE, rel=1e-3)
     assert number_after('residual', out) < 0.1
+
+
+# ---------------------------------------------------------------- discarding steps
+
+# 2026-12-07's WP1 calibration: down to 14 cm, the probe stuck for about 5 s on the way to 16 cm
+# (1.6 mm short of 14 cm), on down to 24 cm, back to 14 cm. Step 9 is the stuck one.
+STUCK_HEIGHTS_CM = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 14]
+STUCK_AFTER = 8                  # the stuck step comes after the 8th height, 14 cm
+STUCK_SHORT_M = 0.0016
+
+
+def stuck_record(path):
+    """Write the record with the stuck step; return (path, levels of the 14 real steps)."""
+    levels = straight_reading(np.array(STUCK_HEIGHTS_CM) / 100)
+    stuck_level = straight_reading(STUCK_HEIGHTS_CM[STUCK_AFTER - 1] / 100 - STUCK_SHORT_M)
+    with_stuck = np.insert(levels, STUCK_AFTER, stuck_level)
+    record = calibration_record(path, with_stuck)
+    return record, levels, float(stuck_level)
+
+
+def test_stuck_step_without_discard_is_refused(tmp_path, capsys):
+    """The stuck step makes 15 steps for 14 heights: refused, the steps listed numbered 1-15."""
+    record, _, stuck_level = stuck_record(tmp_path / 'stuck.bin')
+    code, out, err = run(capsys, record, STUCK_HEIGHTS_CM)
+    assert code == 1
+    assert '15 still steps found, 14 heights given' in err
+    listed = listed_steps(err)
+    assert [number for number, _, _ in listed] == list(range(1, 16)), err
+    assert listed[STUCK_AFTER][1] == pytest.approx(stuck_level, abs=1e-4)
+    assert out == ''
+
+
+def test_discarding_the_stuck_step(tmp_path, capsys):
+    """--discard-step 9: the fit over the 14 real steps is clean, and step 9 is named in it."""
+    record, _, stuck_level = stuck_record(tmp_path / 'stuck.bin')
+    code, out, err = run(capsys, record, STUCK_HEIGHTS_CM, '--discard-step', '9')
+    assert code == 0, err
+    assert '14 still steps' in out
+    assert number_after('slope', out) == pytest.approx(STRAIGHT_SLOPE, rel=1e-3)
+    assert number_after('residual', out) < 0.05
+    assert len(residuals_mm(out)) == 14
+    discarded = discarded_lines(out)
+    assert [number for number, _ in discarded] == [9]
+    assert discarded[0][1] == pytest.approx(stuck_level, abs=1e-4)
+    assert drift_lines(out) in ([('+0.00', '+14.0')], [('-0.00', '+14.0')])
+
+
+def test_stuck_step_labelled_as_its_neighbour_spoils_the_fit(tmp_path, capsys):
+    """Why discard: the stuck step labelled 14 cm instead leaves a residual near 1.6 mm."""
+    record, _, _ = stuck_record(tmp_path / 'stuck.bin')
+    heights_cm = STUCK_HEIGHTS_CM[:STUCK_AFTER] + [14] + STUCK_HEIGHTS_CM[STUCK_AFTER:]
+    code, out, err = run(capsys, record, heights_cm)
+    assert code == 0, err
+    assert number_after('residual', out) > 1.0
+
+
+def test_discarding_two_steps(tmp_path, capsys):
+    """--discard-step 9,15 (in either order, or repeated): both out, both named, in order."""
+    record, levels, _ = stuck_record(tmp_path / 'stuck.bin')
+    heights_cm = STUCK_HEIGHTS_CM[:-1]               # the return to 14 cm discarded as well
+    for discard in ('9,15', '15,9', '9,15,9'):
+        code, out, err = run(capsys, record, heights_cm, '--discard-step', discard)
+        assert code == 0, (discard, err)
+        assert '13 still steps' in out
+        assert [number for number, _ in discarded_lines(out)] == [9, 15], discard
+        assert discarded_lines(out)[1][1] == pytest.approx(levels[-1], abs=1e-4)
+        assert number_after('slope', out) == pytest.approx(STRAIGHT_SLOPE, rel=1e-3)
+        assert drift_lines(out) == []
+
+
+def test_discard_with_wrong_count_marks_the_discarded_step(tmp_path, capsys):
+    """Discarded, but the heights still don't match: refused, all steps listed, 9 marked."""
+    record, _, _ = stuck_record(tmp_path / 'stuck.bin')
+    code, out, err = run(capsys, record, STUCK_HEIGHTS_CM[:-1], '--discard-step', '9')
+    assert code == 1
+    assert '15 still steps found, 1 discarded, 13 heights given' in err
+    listed = listed_steps(err)
+    assert len(listed) == 15, err
+    assert [number for number, _, discarded in listed if discarded] == [9]
+    assert out == ''
+
+
+@pytest.mark.parametrize('discard', ['0', '16', '9,16'])
+def test_discard_outside_the_steps_is_refused(tmp_path, capsys, discard):
+    """A step number that isn't 1-15: named, the step count given, exit 1, no fit."""
+    record, _, _ = stuck_record(tmp_path / 'stuck.bin')
+    code, out, err = run(capsys, record, STUCK_HEIGHTS_CM, '--discard-step', discard)
+    assert code == 1
+    bad = [n for n in discard.split(',') if not 1 <= int(n) <= 15][0]
+    assert f'--discard-step {bad}: there are 15 still steps' in err
+    assert out == ''

@@ -379,9 +379,11 @@ constant to every height changes nothing below. A list that starts with a minus 
 |---|---|
 | `--heights-cm` | The heights, comma-separated (required) |
 | `--channel WP1` | The probe's channel |
+| `--discard-step 9` | Still steps to leave out of the fit, comma-separated, numbered as the step list numbers them (from 1). For a step at no known height, e.g. where the probe stuck between holes |
 
 **Reading the output:**
 
+- **`discarded`**: each step left out by `--discard-step`, with its start, length and reading.
 - **The table**: each step's height, start in the record, mean reading and residual from the
   straight line.
 - **`slope`**: the straight line over all the steps, as catman takes it. Over a range
@@ -396,8 +398,20 @@ constant to every height changes nothing below. A list that starts with a minus 
 
 **Still steps:** a stretch of at least 3 s where the channel's spread over 1 s is below 20× its
 quiet spread (the record's 5th percentile); 0.5 s is dropped at each end. If the number of steps
-differs from the heights given, the tool lists the steps it found (start, length, reading) and
-stops with exit 1: a hole held too briefly, or the probe touched mid-step.
+differs from the heights given, the tool lists every step it found (number, start, length,
+reading, and `discarded` on those left out) and stops with exit 1: a hole held too briefly, or
+the probe touched mid-step.
+
+An extra step can't be given a height: a step where the probe stuck between holes is at no hole,
+and labelling it as the nearest one bends the fit (on 2026-12-07 a step 1.6 mm short of 14 cm).
+Leave it out with `--discard-step` and give the heights of the other steps:
+
+```bash
+ros2 run rig_controller probe_calibration wp1_cal.bin \
+    --heights-cm 0,2,4,6,8,10,12,14,16,18,20,22,24,14,14 --discard-step 9
+```
+
+A hold broken by a bump shows as two steps at nearly the same reading; give both the same height.
 
 ## Interfaces
 
