@@ -86,11 +86,11 @@ def newton_kh(period_s, depth):
 
 # ---------------------------------------------------------------- wavemaker from the yaml
 
-def test_ladertanken_limits(ladertanken):
-    """+-275 deg and 240 rpm through 0.000413 m/deg (the lead measured 2026-11-13)."""
-    assert ladertanken.min_m == pytest.approx(-0.113575)
-    assert ladertanken.max_m == pytest.approx(0.113575)
-    assert ladertanken.max_velocity_mps == pytest.approx(0.59472)
+def test_ladertanken_limits(ladertanken, ladertanken_yaml):
+    """The yaml's degrees and rpm through its lead (conftest.py works them out by hand)."""
+    assert ladertanken.min_m == pytest.approx(ladertanken_yaml.min_m)
+    assert ladertanken.max_m == pytest.approx(ladertanken_yaml.max_m)
+    assert ladertanken.max_velocity_mps == pytest.approx(ladertanken_yaml.max_velocity_mps)
     assert ladertanken.max_acceleration_mps2 is None
 
 
@@ -470,7 +470,7 @@ def test_config_given_works_without_the_package(tmp_path, capsys, monkeypatch):
     assert 'wavemaker_bringup is not installed' in capsys.readouterr().err
 
 
-def test_record_next_to_the_file(tmp_path):
+def test_record_next_to_the_file(tmp_path, ladertanken_yaml):
     """TODO item 39: <output>.txt says how the file was made."""
     code, out = generate(tmp_path, '--config', CONFIG, '--water-depth', '0.98')
     assert code == 0
@@ -479,7 +479,7 @@ def test_record_next_to_the_file(tmp_path):
     assert 'wavemaker    ladertanken (flap)' in record
     assert 'water depth  0.98 m (--water-depth; the yaml has 1.0 m)' in record
     assert 'dt           0.02 s' in record
-    assert 'max speed    0.5947 m/s\n' in record
+    assert f'max speed    {ladertanken_yaml.max_velocity_mps:.4f} m/s\n' in record
     assert 'result       1 runs, 0 skipped' in record
     assert f'config       {pathlib.Path(CONFIG).resolve()}' in record
     assert re.search(r'^commit       ([0-9a-f]{7,40}(-dirty)?|unknown)$', record, re.M)

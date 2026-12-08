@@ -24,10 +24,11 @@ LINEAR = {'drive_name': 'indradrive', 'drive_motion': 'linear',
 
 # ---------------------------------------------------------------- from the yaml
 
-def test_ladertanken():
+def test_ladertanken(ladertanken_yaml):
     limits = rig_limits.load_limits('wavemaker', 'ladertanken', WAVEMAKERS)
-    assert (limits.min_m, limits.max_m) == pytest.approx((-0.113575, 0.113575))
-    assert limits.max_velocity_mps == pytest.approx(0.59472)
+    assert (limits.min_m, limits.max_m) == pytest.approx(
+        (ladertanken_yaml.min_m, ladertanken_yaml.max_m))
+    assert limits.max_velocity_mps == pytest.approx(ladertanken_yaml.max_velocity_mps)
     assert limits.max_acceleration_mps2 is None
     assert limits.upright_m == 0.0
     assert limits.namespace == '/wavemakers/ladertanken'
@@ -169,13 +170,16 @@ def test_parameters_and_yaml_give_the_same_limits():
     assert rig_limits.compare(from_yaml, from_params) == []
 
 
-def test_compare_reports_a_changed_limit():
+def test_compare_reports_a_changed_limit(ladertanken_yaml):
+    """The controller running 10 deg less than the yaml says."""
+    changed_deg = ladertanken_yaml.max_position_deg - 10.0
     params = dict(rig_limits.read_block('wavemaker', 'ladertanken', WAVEMAKERS),
-                  max_position_deg=250.0)
+                  max_position_deg=changed_deg)
     live = rig_limits.limits_from_parameters('wavemaker', 'ladertanken', params, 'controller')
     lines = rig_limits.compare(rig_limits.load_limits('wavemaker', 'ladertanken', WAVEMAKERS),
                                live)
-    assert lines == ['max_m: wavemakers.yaml +0.11358 m, controller +0.10325 m']
+    changed_m = changed_deg * ladertanken_yaml.lead_m_per_degree
+    assert lines == [f'max_m: wavemakers.yaml {ladertanken_yaml.max_m:+.5f} m, controller {changed_m:+.5f} m']
 
 
 def test_compare_reports_a_changed_speed():

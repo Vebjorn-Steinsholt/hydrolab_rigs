@@ -550,10 +550,12 @@ def test_main_bad_runs_argument(tmp_path):
 # ---------------------------------------------------------------- limits from the yaml (item 40)
 # play_dat with the rig name.
 
-def test_name_takes_the_limits_from_the_yaml(tmp_path, capsys):
+def test_name_takes_the_limits_from_the_yaml(tmp_path, capsys, ladertanken_yaml):
     assert dry_run(tmp_path, limits=('ladertanken', '--config', WAVEMAKERS)) == 0
     out = capsys.readouterr().out
-    assert 'limits from wavemakers.yaml (ladertanken): -0.11358..+0.11358 m, 0.5947 m/s' in out
+    limits = ladertanken_yaml
+    assert (f'limits from wavemakers.yaml (ladertanken): {limits.min_m:+.5f}..{limits.max_m:+.5f} m, '
+            f'{limits.max_velocity_mps:.4f} m/s') in out
     assert 'namespace /wavemakers/ladertanken' in out
     assert out.count(' OK') == 3
 
@@ -571,11 +573,12 @@ def test_name_without_config_uses_the_default_yaml(tmp_path, capsys, monkeypatch
     assert 'limits from wavemakers.yaml (ladertanken)' in capsys.readouterr().out
 
 
-def test_option_overrides_one_value(tmp_path, capsys):
+def test_option_overrides_one_value(tmp_path, capsys, ladertanken_yaml):
     assert dry_run(tmp_path, limits=('ladertanken', '--config', WAVEMAKERS,
                                      '--max-m', '0.1')) == 0
     out = capsys.readouterr().out
-    assert '--max-m overridden: -0.11358..+0.10000 m, 0.5947 m/s' in out
+    limits = ladertanken_yaml
+    assert f'--max-m overridden: {limits.min_m:+.5f}..+0.10000 m, {limits.max_velocity_mps:.4f} m/s' in out
 
 
 def test_override_is_checked_against(tmp_path, capsys):
