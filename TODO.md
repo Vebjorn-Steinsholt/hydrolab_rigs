@@ -58,7 +58,7 @@ a few % at 1.0 s, with no correction afterwards (planned as 1 %; wave probes are
     leave it there)
     into COMMISSIONING.md, with today's slope, height and temperature (air 20.4 °C; water not measured)
     (Claude's; done 2026-12-08: *Transfer gain calibration*, *Before you start*, and *Verified so far*).
-  - [ ] Rows 1 (Deploy) and 2 (TODO 56), and the blanks of steps 1–3 (yours).
+  - [x] Rows 1 (Deploy) and 2 (TODO 56), and the blanks of steps 1–3 (2026-12-08; 56 not done, with B1).
   - Then 74 (merge to `master`).
 
 ---
@@ -148,12 +148,6 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
   **Done when:** the gtests pass (75), then
   [controller_fixes_sketch.md](sketches/controller_fixes_sketch.md), section 5, on the rig. Its step 3
   (`systemctl stop` mid-wave at the fastest lab wave) also measures the time 29 bounds.
-- [ ] **56. The soft stop gap after start.** (rig; part of B1's rig check) In 1 of 3 restarts on
-  2026-12-03, `No Soft stop message received` 0.88 s after `Managed nodes are active`. Fail-safe,
-  but mid-wave it stops the run.
-  **Done when:** with B1's recovery log in, ten restarts recorded with
-  `ros2 bag record .../soft_stop` show whether the gap is in the publisher (gap in the bag) or the
-  controller (no gap in the bag); then decide the fix.
 - [ ] **80. Decide: does `run.sh` refuse a `-dirty` tree?** (yours; open since 59) The RPi5 ran
   `4728d8e-dirty` on 2026-12-03 from an uncommitted yaml. Refusing makes every run traceable to a
   commit; `WATER_DEPTH` and the oscillator centre (54) already keep per-session values out of
@@ -273,6 +267,17 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
   optional) [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 52.
 - [ ] **53. One shared gateway connection for both ladertanken drives.** Only if the gateway's
   own resends become a problem. Remedies in order: `git show 97e32cf:TODO.md`, item 53.
+
+- [ ] **56. The soft stop gap at start-up: watch only.** (rig; downgraded 2026-12-08 from P2)
+  `No Soft stop message received` 0.6–0.9 s after `Managed nodes are active`, in 2 of 16 starts
+  (2026-12-03: 1 of 3; 2026-12-08: 1 of 13). Not important: it fails safe (treated as pressed),
+  clears by itself when messages resume, and has only come at start-up, before a wave can run.
+  On 12-08 the `soft_stop` node ran steadily; the gap followed a slow publisher-controller match
+  (first message 2.9 s after configure; 1 of 2 slow, 0 of 11 fast), so most likely DDS delivery.
+  Not the cause: the button pressed at start (0 of 5).
+  **Next:** nothing of its own. Once B1 is deployed, its resume log gives each gap's length.
+  **Done when:** a gap is seen during a wave (then: the bag test, ten restarts with
+  `ros2 bag record .../soft_stop`), or none in a month of sessions (then: close).
 
 ---
 
