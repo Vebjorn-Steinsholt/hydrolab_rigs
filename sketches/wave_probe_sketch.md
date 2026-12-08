@@ -106,8 +106,7 @@ AIR_TEMP_C=20.3
 ```bash
 # 1. Replace the flat copies with a clone (else colcon finds each package twice)
 cd ~/ros_ws/src && rm -rf wave_probe wave_probe_interfaces
-git clone git@github.com:Vebjorn-Steinsholt/hydrolab_rigs.git   # or https, as on the RPi5
-cd hydrolab_rigs && git checkout wave-probe
+git clone https://github.com/Vebjorn-Steinsholt/hydrolab_rigs.git   # public: no key needed; on master
 cd ~/ros_ws && rm -rf build/wave_probe* install/wave_probe*
 colcon build --packages-select wave_probe_interfaces wave_probe
 

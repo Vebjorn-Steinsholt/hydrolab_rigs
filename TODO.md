@@ -60,12 +60,11 @@ in [Done](#done).
 
 ## P2. What runs is what was tested
 
-- [ ] **74. Rig: both Pis on `master`.** (yours; both Pis) `wave-probe` is merged into `master`
-  (`d809f54`) and the four merged branches are deleted (2026-12-08).
-  **Next:** on each Pi, `git switch master && git pull`, rebuild, restart the services.
-  **Then:** delete `wave-probe` on GitHub and the laptop's `wave-probe` worktree. From then on,
-  branches merge into `master` after their rig check, and the Pis pull only `master`.
-  **Done when:** S2 and S5 pass.
+- [ ] **74. Delete `wave-probe`.** (yours; laptop) Both Pis are on `master` (2026-12-08: the
+  RPi5 at `d809f54`, the RPi4 a clone of `master`, no more rsync).
+  **Next:** remove the laptop's `wave-probe` worktree, then the branch, locally and on GitHub.
+  From now on, branches merge into `master` after their rig check, and the Pis pull only `master`.
+  **Done when:** `git branch -a` shows no `wave-probe`, and `git worktree list` one folder.
 - [ ] **75. Gate the C++ too.** (yours, or Claude's if you say; laptop)
   **Next:** in `.githooks/pre-push`, when the push changes a `.cpp`, `.hpp` or
   `CMakeLists.txt`: `colcon build` and `colcon test` for `rig_controller`, `mgate5101_driver`
