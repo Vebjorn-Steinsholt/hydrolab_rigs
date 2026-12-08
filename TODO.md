@@ -55,6 +55,10 @@ in [Done](#done).
   `disable_timeout_ms: 3000` and 4300 rpm), then
   [controller_fixes_sketch.md](sketches/controller_fixes_sketch.md), section 5, on the rig (its
   step 3 also measures the time 29 bounds).
+  2026-12-08: deployed (`2ef9466`); step 1 again at the 10:28 start, step 2 (30 min idle, no
+  `No Soft stop message received`) passed; step 3: `systemctl stop` in the third full period of
+  1/15 at 1.3 s gave `Drive disabled in 0.04 s` (the cancel's `halt()` had already stopped the
+  paddle, so the timer starts at standstill); `disable_timeout_ms` stays 3000. Left: steps 4 and 5.
   **Then:** merge into `master`; the RPi5 back on `master`.
   **Done when:** section 5 passes.
 - [ ] **80. Decide: does `run.sh` refuse a `-dirty` tree?** (yours)

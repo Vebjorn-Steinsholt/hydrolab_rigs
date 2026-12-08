@@ -317,6 +317,8 @@ Claude adds this to `rpi/README.md`, *Rig test*:
 3. **29.** Start the fastest lab wave (1/15 at 1.3 s, 17.1 cm, about 170 rpm), then
    `systemctl stop` mid-wave. The journal's `Drive disabled in N s` gives the standstill time
    from full speed. If it is above 2 s, raise `disable_timeout_ms` to 2 × the measured value.
+   Passed 2026-12-08: 0.04 s in the third full period. The cancel's `halt()` holds the last target
+   before `stop()` runs, so the paddle is already still when the timer starts; 3000 ms stays.
 4. **31.** `ros2 service call $NS/stop_wave std_srvs/srv/Trigger` stops a running wave; Stop on
    the page still works.
 5. **55.** The `Drive status` line on the vertical oscillator says `mm` and `10 mm/min`.
