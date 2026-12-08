@@ -29,11 +29,14 @@ the RPi5.
 RPi4 (the RPi5 lacks `wave_probe_interfaces`); stop it with one Ctrl-C so `metadata.yaml` is
 written.
 
+**Status (2026-12-07):** items 1, 5 and 6 done; 2 coded, rig check left; 3 and 4 not started.
+**Next:** item 2 on the RPi4 (TODO 77), then item 4 (TODO 78), then item 3 (TODO B6).
+
 ## What is left, in order
 
 | # | What | Why now | Size |
 |---|---|---|---|
-| 1 | `probe_bag_to_csv` | The probe's bag into `transfer_function` with time 0 from `play_dat` (homework.md, item 4) | done: used end to end on 2026-12-03 and 12-04 |
+| 1 | `probe_bag_to_csv` | The probe's bag into `transfer_function` with time 0 from `play_dat` | done: used end to end on 2026-12-03 and 12-04 |
 | 2 | Run the probe as a service on the RPi4 | Today it is started by hand in a shell | coded (`9205cc9`); install and check on the RPi4: TODO 77 |
 | 3 | The stamp creep | Phase (the gain sketch's *Later*) needs it; \|gain\| doesn't | investigation: TODO B6, after 77 and 78 |
 | 4 | Checks left: latency floor, clocks, unplug, soak | Before the probe runs unattended | rig time: TODO 78 |
@@ -48,9 +51,8 @@ Run on the check3 and check4 bags without `--played`: no gaps, zero 0.3432 / 0.3
 rows as the one-off's `probe.csv` and within 0.01 mm of it except the first and last 0.5 s
 (edge padding). Committed in `616cfa9`; used end to end on 2026-12-03 and 12-04.
 
-**Left:** the end-to-end check with `--played` (homework.md, rig step 4): with the record's
-`file t0` as time 0, `transfer_function`'s anchor (no `--offset-s`) should come out near 0
-(the drive's lag).
+**Checked** end to end with `--played` on 2026-12-03 and 12-04 (TODO 68, 69): with the
+record's `file t0` as time 0, `transfer_function`'s anchor comes out near 0 (the drive's lag).
 
 ```bash
 # RPi4, before play_dat starts; one Ctrl-C after the file ends

@@ -14,9 +14,8 @@ and the last time (drift during the calibration).
 import argparse
 import sys
 
-import numpy as np
-
 from catman_bin import read_catman_bin
+import numpy as np
 
 STILL_WINDOW_S = 1.0
 STILL_FACTOR = 20.0
@@ -24,13 +23,13 @@ STEP_MIN_S = 3.0
 STEP_EDGE_S = 0.5
 
 
-def still_steps(values: np.ndarray, dt: float) -> list[tuple[float,float,float]]:
+def still_steps(values: np.ndarray, dt: float) -> list[tuple[float, float, float]]:
     """Return (start [s], length [s], mean) of each still stretch, in order."""
     window = max((3, int(round(STILL_WINDOW_S / dt))))
-    padded = np.pad(values, window // 2, mode="edge")
+    padded = np.pad(values, window // 2, mode='edge')
     kernel = np.ones(window) / window
-    mean = np.convolve(padded, kernel, mode="valid")[:len(values)]
-    square = np.convolve(padded**2, kernel, mode="valid")[:len(values)]
+    mean = np.convolve(padded, kernel, mode='valid')[:len(values)]
+    square = np.convolve(padded**2, kernel, mode='valid')[:len(values)]
     std = np.sqrt(np.maximum(square - mean ** 2, 0.0))
     still = std < STILL_FACTOR * np.percentile(std, 5)
     steps = []
@@ -39,7 +38,7 @@ def still_steps(values: np.ndarray, dt: float) -> list[tuple[float,float,float]]
     for start, stop in zip(edges[::2], edges[1::2]):
         if (stop - start) * dt < STEP_MIN_S:
             continue
-        steps.append((start*dt, (stop-start)*dt, 
+        steps.append((start*dt, (stop-start)*dt,
                       float(np.mean(values[start + edge:stop - edge]))))
     return steps
 
@@ -50,18 +49,19 @@ def main(argv=None) -> int:
                     'the still steps.')
     parser.add_argument('record', help='catman binary record (.BIN) of the calibration')
     parser.add_argument('--channel', default='WP1', help='the channel to calibrate (default: WP1)')
-    parser.add_argument('--heights-cm', required=True, 
+    parser.add_argument('--heights-cm', required=True,
                         help='the heights in the order they were held, counted from the first '
                              'hole, positive per cm lowered, e.g. 0,1,2,3,4,5,6,3')
     parser.add_argument('--discard-step', default='', metavar='N,N',
                         help='leave these still steps out of the fit (counted from 1, as the '
                              'step list numbers them), e.g. 9 or 9,16 where the probe stuck')
     args = parser.parse_args(argv)
-    heights_m =np.array([float(h) for h in args.heights_cm.split(',')]) / 100.0
-    discard_numbers = sorted({int(number) for number in args.discard_step.split(',') if number})    
+    heights_m = np.array([float(h) for h in args.heights_cm.split(',')]) / 100.0
+    discard_numbers = sorted({int(number) for number in args.discard_step.split(',') if number})
     dt, channels = read_catman_bin(args.record)
     if args.channel not in channels:
-        print(f'{args.record}: no channel {args.channel}; it has {", ".join(channels)}', file=sys.stderr)
+        print(f'{args.record}: no channel {args.channel}; it has {", ".join(channels)}',
+              file=sys.stderr)
         return 1
     found = still_steps(channels[args.channel], dt)
     for number in discard_numbers:
@@ -106,4 +106,3 @@ def main(argv=None) -> int:
 
 if __name__ == '__main__':
     sys.exit(main())
-

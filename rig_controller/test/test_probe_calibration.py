@@ -40,7 +40,8 @@ LAB_HEIGHTS_CM = [0, 1, 2, 3, 4, 5, 6, 3]   # decision 1: down hole by hole, bac
 STRAIGHT_SLOPE = 0.0240          # m/V
 STRAIGHT_ZERO_V = -3.0           # the reading at the first hole
 
-# 2026-12-04's WP1: d(height)/d(reading) = CURVED_SLOPE_LOW + CURVED_BEND x (reading - CURVED_LOW_V)
+# 2026-12-04's WP1, d(height)/d(reading):
+#   CURVED_SLOPE_LOW + CURVED_BEND x (reading - CURVED_LOW_V)
 CURVED_LOW_V, CURVED_HIGH_V = -6.414, -0.854
 CURVED_SLOPE_LOW, CURVED_SLOPE_HIGH = 0.02268, 0.02411
 CURVED_BEND = (CURVED_SLOPE_HIGH - CURVED_SLOPE_LOW) / (CURVED_HIGH_V - CURVED_LOW_V)
@@ -126,7 +127,7 @@ def discarded_lines(out):
 
 
 def residuals_mm(out):
-    """The table's residual column."""
+    """Return the table's residual column."""
     return [float(m) for m in re.findall(r'^\s+[-+\d.]+\s+[\d.]+\s+-?[\d.]+\s+([-+\d.]+)$',
                                          out, re.M)]
 
@@ -190,7 +191,7 @@ def test_curved_probe_symmetric_range_gives_middle_slope(tmp_path, capsys):
 
 
 def test_heights_offset_changes_nothing(tmp_path, capsys):
-    """Decision 1: adding a constant to every height leaves slope, residuals, curvature as they are."""
+    """Decision 1: a constant added to every height changes no slope, residual or curvature."""
     levels = curved_reading(np.array(LAB_HEIGHTS_CM) / 100)
     record = calibration_record(tmp_path / 'curved.bin', levels)
     _, out_first_hole, _ = run(capsys, record, LAB_HEIGHTS_CM)

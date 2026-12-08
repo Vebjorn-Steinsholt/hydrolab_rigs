@@ -5,10 +5,10 @@ from occasional calibrations, and why. This is a long-term plan. Stage 0 works w
 today. Stage 1 needs a wave probe that publishes on a ROS topic:
 [wave_probe_sketch.md](wave_probe_sketch.md).
 
-**Status (2026-12-07): not started.** Written against the code of 2026-11-18; `transfer_function` has changed since (TODO 68 and 69: the probe CSV on file time; 70: catman `.BIN` records), so check it against the code again before starting. None of the changes below are in the code. The run's
-`.txt` already records depth, kind and probe distance, as free text (change 1). Builds on
-`transfer_function` (done; its sketch: `git show c6bba03:transfer_function_sketch.md`) and on
-[TODO.md](../TODO.md) item 43.
+**Status (2026-12-07):** not started. **Next:** Claude checks it against today's
+`transfer_function` (written 2026-11-18; TODO 68–70 changed `analyse` since), then *Changes*
+1–2 on branch `gain-model` (TODO 79). None of the changes below are in the code; the run's
+`.txt` already records depth, kind and probe distance, as free text (change 1).
 
 Line numbers are as of `master` on 2026-11-18 (`9ac7b46`).
 
@@ -308,5 +308,9 @@ print the same table.
   1/40 and 1/28) would be the first such data.
 - **Incident and reflected waves** separated with 2–3 probes (Goda–Suzuki or Mansard–Funke).
   This lifts the reflection window and gives longer, cleaner rows.
+- **The drive's absolute delay,** which the record can't give: `transfer_function --bag <bag>`
+  with `wavemaker_setpoint` and `wavemaker_position`, published in the same control cycle. Pair
+  them by message order, not receive time (`Float64`, no stamp; bags arrive in bursts). Or a
+  played trigger recorded in catman ([trigger_output_sketch.md](trigger_output_sketch.md)).
 - **Using the model to correct goals,** with a bounded factor between goals. The first version
   of this sketch had it. Only after the model has been trusted for a while.

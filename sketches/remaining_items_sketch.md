@@ -5,14 +5,11 @@ why. Items 29, 30, 31, 32 and 36 are in [controller_fixes_sketch.md](controller_
 54 in [oscillator_centre_sketch.md](oscillator_centre_sketch.md), and the long-term part of 43 in
 [gain_estimation_sketch.md](gain_estimation_sketch.md).
 
-**Status (2026-12-07):** open: 19, 45, 49, 52, 55, 56, 60, 61, 65, and 58's later part (CI).
-56, 55 and 45 go into `controller_fixes` (TODO B1); their code blocks were rewritten on
-2026-12-02 against `89ad9e4`, with the code around each change. Line numbers in
-`controller_node.cpp`, `indradrive.cpp` and `indradrive_actuator.cpp` have since moved a few
-lines; find each block by its function. 61, 60 and 52 have no code blocks yet (61 waits for B1;
-60 and 52 are Claude's). The done items' sections (57–59, 62–64, 66, 67; 59 and 66 passed on
-the rig on 2026-12-03) were dropped on 2026-12-07: read them with
-`git show 80f4ed1:remaining_items_sketch.md`.
+**Status (2026-12-08):** open: 19, 49, 52, 60, 61, 65, and 58's later part (CI). 56, 55 and 45
+are coded on `controller_fixes` (`969955b`), with their tests; their rig check is TODO B1's (56 is
+now watch only, TODO P5). **Next:** 61, after `controller_fixes` is merged. 61, 60 and 52 have no
+code blocks yet (60 and 52 are Claude's). The done items' sections (57–59, 62–64, 66, 67; 59 and
+66 passed on the rig on 2026-12-03) are in `git show 80f4ed1:remaining_items_sketch.md`.
 
 **No sketch, on purpose:**
 
@@ -26,11 +23,8 @@ the rig on 2026-12-03) were dropped on 2026-12-07: read them with
 
 ## Order
 
-1. **56, 55, 45** on `controller_fixes` (TODO B1). 56 builds on 36's fix (controller_fixes_sketch
-   section 1) and reuses `LogCapture` in `test_controller_node.cpp`; 55 and 45 are both about
-   reading a drive fault from the journal.
-2. **61** after `controller_fixes` is merged, so the move doesn't conflict with it.
-3. The rest when convenient.
+1. **61** after `controller_fixes` is merged, so the move doesn't conflict with it.
+2. The rest when convenient.
 
 ## 58, later: CI
 
@@ -112,7 +106,8 @@ IndraWorks:
   vertical oscillator (TODO 51, COMMISSIONING.md *The oscillator drive*).
 
 Then delete the stale `min_position_m`/`max_position_m` keys. Check with
-`play_dat <file> <rig> --dry-run` that the printed limits are plausible, before any move. Do *Rig-agnostic configuration* (Planned features) first, so the
+`play_dat <file> <rig> --dry-run` that the printed limits are plausible, before any move. Do the rig-agnostic configuration
+([rig_agnostic_config_sketch.md](rig_agnostic_config_sketch.md)) first, so the
 two rigs don't each copy a launch file.
 
 ## 61. Split `controller_node.cpp`

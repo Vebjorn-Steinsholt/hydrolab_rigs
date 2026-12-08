@@ -1,11 +1,11 @@
 # Sketch: controller fixes (TODO items 29, 30, 31, 32, 36)
 
-**Status (2026-12-07):** section 1 (item 36) is done (fix in `bf0d19b`, gtest in `616cfa9`)
-and passed on the rig on 2026-12-03. Sections 2–4 (items 29–32) are done on the branch
-`controller_fixes`, not yet merged: 29 with its gtest `StopGivesUpAfterDisableTimeout`, 30 with
-`TravelLimitsDeclaredForAngularDrive`, 31 with `test_bridge_node` on `stop_wave`, and 32's
-clean-up. Left (TODO B1), on the same branch: 56, 55 and 45 from
-[remaining_items_sketch.md](remaining_items_sketch.md).
+**Status (2026-12-08):** coded, rig check left. Sections 1–4 (36, 29–32) are done with their
+gtests (29: `StopGivesUpAfterDisableTimeout`, 30: `TravelLimitsDeclaredForAngularDrive`, 31:
+`test_bridge_node` on `stop_wave`), and so are 56, 55 and 45 from
+[remaining_items_sketch.md](remaining_items_sketch.md), on `controller_fixes` (`969955b`); 36
+passed on the rig on 2026-12-03. TODO 74 is done (`master` at `d809f54`). **Next:** section 5 on
+the rig, then merge into `master` and retire this sketch.
 
 **How to read the code blocks.** Every block was copied from the files at commit `89ad9e4`
 (2026-12-02). It shows a few unchanged lines before and after the change, so you can find the

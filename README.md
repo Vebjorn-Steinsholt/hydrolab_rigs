@@ -48,8 +48,9 @@ interfaces, tests and the transfer gain calibration are for lab personnel, in
 | [drivers/mgate5101_driver/MAPPING.md](drivers/mgate5101_driver/MAPPING.md) | Lab personnel | The MGate's PROFIBUS-to-Modbus register mapping |
 | [MGATE_config_backup/](MGATE_config_backup/README.md) | Lab personnel | MGate configuration backups and how to restore them |
 | [firmware/linmot_serial_bridge/drive_config/](firmware/linmot_serial_bridge/drive_config/README.md) | Lab personnel | The LinMot drive's settings and backups |
-| [TODO.md](TODO.md) and the `*_sketch.md` files | The maintainer | Open software work, and the design for each item |
-| [homework.md](homework.md) | The maintainer | The work before the next rig test |
+| [TODO.md](TODO.md) | The maintainer | Open work: the next action for each item; *Before the next rig test* first |
+| [sketches/](sketches/README.md) | The maintainer | The design for each item, and what to do with each sketch |
+| [rig_tests/](rig_tests/README.md) | The maintainer | Each rig day's plan and results, by date |
 
 ## Lab computers
 

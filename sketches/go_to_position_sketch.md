@@ -1,13 +1,13 @@
-# Sketch: go to position (B2, TODO *Planned features*, *Go to position*, steps 1–4)
+# Sketch: go to position (TODO B2, steps 1–4)
 
 An action `go_to_position` that moves a rig to an absolute position with a given maximum
 velocity and acceleration, for CLI users. The behaviour, the interface and the reasons for an
-action are in [TODO.md](../TODO.md), *Go to position*; this sketch is how to build it, and where it
-differs from the TODO (decisions 1–5).
+action are in *The design* at the end (moved from TODO.md on 2026-12-07); this sketch is how to
+build it, and where it differs from that design (decisions 1–5).
 
-**Status (2026-12-07):** not started; no branch yet. Checked against `wave-probe` at `e7bd79b`;
-the files it changes are unchanged since, so its line numbers still hold. Branch
-`go-to-position` from `master` once TODO 74 has merged `wave-probe`.
+**Status (2026-12-07):** not started. **Next:** step 2 (the trapezoid) on branch
+`go-to-position` from `master`, after TODO 74 has merged `wave-probe`. Checked against
+`wave-probe` at `e7bd79b`; the files it changes are unchanged since, so its line numbers hold.
 
 **B1 (`controller_fixes`) overlap:** B1 changes `controller_node.cpp` at lines 107–113 (travel
 parameters), 192 and 1408 (`driver_address_`) and 1468–1470 (comments at the end of the class),
@@ -35,7 +35,7 @@ once a result with `status: 2` (REJECTED) and the reason in `message` (decision 
    streams it every period until the next one. `move_absolute()` would be the same call. So:
    `supports_native_move()` and `native_move_done()`; the controller writes the goal's target
    once with the goal's limits.
-2. **The TODO's "check first" (one command is one move) is answered by the firmware.** The
+2. **The design's "check first" (one command is one move) is answered by the firmware.** The
    bridge counts the motion command count up on *every* send
    (`firmware/linmot_serial_bridge/linmot_serial_bridge.ino:229–242`), so the drive gets a new
    VAI command every 20 ms whether the target changed or not. A VAI command while moving plans
@@ -55,19 +55,19 @@ once a result with `status: 2` (REJECTED) and the reason in `message` (decision 
    slide holds where the feedback was, about one period (20 ms of travel) behind the last
    target, instead of at the last target. Keep that in the rig check (step 6).
 4. **Every goal is accepted, and a refusal is a result.** An action goal refused in the goal
-   callback reaches the client as "Goal was rejected" with no reason; the TODO wants the reason
+   callback reaches the client as "Goal was rejected" with no reason; the design wants the reason
    in `message` and has REJECTED for it. So the goal callback returns `ACCEPT_AND_EXECUTE`, and
    the accepted callback checks the goal and, if it can't start, aborts it at once with
    REJECTED and the reason. It must be executing first: rcl_action allows abort only from
    EXECUTING (checked 2026-12-03 with rclpy: aborting an ACCEPTED goal fails with *invalid
    transition from state ACCEPTED with event ABORT*). `ACCEPT_AND_EXECUTE` puts it there.
 5. **One more status: `INACTIVE=6`**, for a goal ended by a lifecycle transition (deactivate,
-   Ctrl-C on the controller). The TODO's list has no code for it; `ReturnToUpright` uses
+   Ctrl-C on the controller). The design's list has no code for it; `ReturnToUpright` uses
    `CONTROLLER_INACTIVE`.
 6. **A worker of its own; `return_to_upright` unchanged.** `go_to_position()` follows
    `move_to_upright()` (lines 1164–1234): a loop at the control rate on the execution thread,
    checking cancel, soft stop and fault each cycle. Whether `return_to_upright` becomes a
-   go-to-position later is the TODO's open question. Busy: a new flag `positioning_`, claimed
+   go-to-position later is the design's open question. Busy: a new flag `positioning_`, claimed
    under `goal_mutex_` like `returning_to_upright_`, and checked by `move_<rig>` and
    `return_to_upright` too.
 7. **Limits.** Native: the goal's `max_velocity` and `max_acceleration` go to the drive as they
@@ -652,7 +652,7 @@ action client for `go_to_position`:
 ## Docs (Claude's, step 5)
 
 - `README.md`: a short CLI section (the command above, the statuses, Ctrl-C).
-- `TODO.md`, *Go to position*: point *Native moves in the actuator* and its "To check first" to
+- *The design* below: point *Native moves in the actuator* and its "To check first" to
   this sketch's decisions 1–3, and add INACTIVE to the interface.
 
 ## Check on the rig (step 6)
@@ -679,3 +679,145 @@ when the node stops accepting goals between the goal callback and this callback,
 deactivate at that instant), and outside this branch. Fix: `goal_handle->execute();` before each
 of those two `abort_goal()` calls. A candidate for a TODO item, or for B1 since it edits this
 file.
+
+## The design (from TODO.md, 2026-10-27)
+
+An action that moves a rig to a position with a given maximum velocity and acceleration, for
+CLI users. First wanted for the LinMot sloshing oscillator and a future carriage; available on
+every rig (for the wavemakers it is not needed, but costs nothing).
+
+### Decisions (2026-10-27)
+
+- **For CLI users.** LabVIEW is no longer a target client, so the bridge gets nothing new. The
+  existing web page stays as simple as it is; a separate page may come later and can use the
+  same action.
+- **An action, not a service.** Ctrl-C on `ros2 action send_goal` cancels the goal, and the
+  controller halts the drive; Ctrl-C on `ros2 service call` only stops waiting while the move
+  goes on. The action also gives feedback during long moves (a carriage), reports a rejection at
+  once, and avoids the blocking service thread that `return_to_upright` needs.
+- **The drive makes the profile where it can, the controller streams one otherwise.** A drive
+  that can do a positioning move with position, velocity and acceleration gets one command and
+  runs it itself (on the LinMot: smooth, and no 50 Hz stepping, so none of the hum found in
+  OSCILLATOR.md, step G). Other drives get a trapezoidal profile streamed at the control rate,
+  as waves are.
+- **On all rigs.** No parameter to switch it off.
+- **Absolute position** in metres in the rig's own frame, as `upright_position_m` and the travel
+  limits.
+
+### Behaviour
+
+```bash
+ros2 action send_goal /oscillators/sloshing/go_to_position rig_interfaces/action/GoToPosition \
+  "{position: 0.15, max_velocity: 0.1, max_acceleration: 0.5}" --feedback
+```
+
+Expected: `Goal accepted`, feedback lines with the measured position and the remaining distance,
+then a result with `status` SUCCESS and `final_position` within the tolerance of 0.15. Ctrl-C
+before the end prints `Canceling goal...`; the slide stops and holds.
+
+- **Rejected at once**, with the reason in the result's `message`, for:
+  - a position outside the travel (`travel_minimum_m` / `travel_maximum_m`, or the limits from
+    `min_position_deg` / `max_position_deg` for an angular drive);
+  - `max_velocity` or `max_acceleration` ≤ 0;
+  - `max_velocity` above the drive's maximum (`Actuator::max_velocity_mps()`);
+  - `max_acceleration` above `max_goal_acceleration_mps2` (when set) or the drive's maximum;
+  - the soft stop engaged, a fault, or another goal or a return running.
+- **During the move:** cancel, the soft stop or a fault halts the drive; the result says which.
+  Feedback: `position` (measured), `remaining` (distance to the target).
+- **Done** when the position is within `tolerance` of the target and the motion has ended
+  (native: the drive's own status; streamed: the profile has finished). Timeout: the profile's
+  duration plus `return_to_upright_timeout_margin_s`.
+- `tolerance` 0 means `return_to_upright_default_tolerance_m`.
+- Mutual exclusion with `move_<rig>` and `return_to_upright` uses the controller's existing
+  busy logic.
+
+### Interface
+
+```
+# rig_interfaces/action/GoToPosition.action
+float64 position          # m, absolute in the rig's frame
+float64 max_velocity      # m/s, > 0
+float64 max_acceleration  # m/s^2, > 0
+float64 tolerance         # m; 0 = return_to_upright_default_tolerance_m
+---
+uint8 SUCCESS=0
+uint8 CANCELED=1
+uint8 REJECTED=2
+uint8 FAULT=3
+uint8 STOPPED=4           # soft stop
+uint8 TIMEOUT=5
+uint8 status
+float64 final_position    # m, measured
+string message
+---
+float64 position          # m, measured
+float64 remaining         # m, to the target
+```
+
+### Native moves in the actuator
+
+A new optional capability on `Actuator` (`rig_controller/src/actuator.hpp`); drives without it
+keep the defaults and get the streamed profile:
+
+```cpp
+// A single positioning move run by the drive's own profile generator. Only drives that honour
+// position, velocity and acceleration together return true; the others get a streamed profile.
+virtual bool supports_native_move() const {return false;}
+// Starts the move; false if the drive refused it. The target is in actuator units
+// (to_actuator_setpoint()).
+virtual bool move_absolute(const ActuatorSetpoint & target) {(void)target; return false;}
+// True once the drive reports the move finished (in target, no motion active).
+virtual bool native_move_done() const {return false;}
+```
+
+| Drive | Path | Why |
+| --- | --- | --- |
+| LinMot (`LinMotActuator`) | native | VAI is exactly position + velocity + acceleration; done = status bits `kInTargetPosition` set and `kMotionActive` clear (`linmot/linmot_drive.h`). |
+| IndraDrive (`IndraDriveActuator`) | streamed | Positions with a velocity limit, but takes no acceleration. |
+| Future carriage | depends on its drive | Behind the same interface. |
+
+To check first, on the LinMot: the bridge keeps sending the latest target every cycle. The
+command-count firmware (OSCILLATOR.md, 2026-10-22) should make the drive treat a repeated
+command with the same count as the same command, so one `move_absolute()` is one move and is not
+restarted every 20 ms. Confirm with the simulator and on the rig.
+
+### Streamed profile
+
+A trapezoid: accelerate at `max_acceleration` to `max_velocity`, cruise, brake at
+`max_acceleration`; a triangle when the distance is too short to reach `max_velocity`. A pure
+function next to `wave_math` (`rig_controller/src/`), sampled at the control rate and written
+through `publish_and_write_setpoint()` like waves and returns, with the velocity and
+acceleration caps from the goal.
+
+### Steps
+
+- [ ] **1. Interface:** `GoToPosition.action` in `rig_interfaces` (`CMakeLists.txt`).
+- [ ] **2. Trapezoidal profile** with unit tests: duration, peak velocity and acceleration, the
+  triangle case, ends exactly at the target, zero distance.
+- [ ] **3. Actuator:** the three methods in `actuator.hpp`; the LinMot implementation, tested in
+  `test_linmot_actuator.cpp` against the simulated bridge (one command is one move, done is
+  reported, halt during a move); the IndraDrive keeps the defaults.
+- [ ] **4. Controller:** the action server `go_to_position` in `controller_node.cpp`, native and
+  streamed paths, sharing the busy logic, soft stop and fault handling; tests in
+  `test_controller_node.cpp` with `FakeActuator` for both paths, cancel, soft stop, fault and
+  every rejection.
+- [ ] **5. Docs:** a short CLI section in README.md.
+- [ ] **6. Rig test, oscillator:** moves of a few sizes and speeds; Ctrl-C mid-move; the soft
+  stop mid-move; a rejection (outside the travel). Listen: a native move should be quiet. Then
+  one streamed move on the ladertanken wavemaker.
+
+Unit tests (no hardware):
+
+```bash
+cd ~/ros_ws
+colcon build --packages-up-to rig_controller
+colcon test --packages-select rig_controller linmot_serial_driver
+colcon test-result --verbose
+```
+
+Expected: `Summary: N tests, 0 errors, 0 failures`.
+
+### Open
+
+- Whether `return_to_upright` should become a go-to-position to the upright with default
+  limits (the service stays for compatibility). Decide after step 4.
