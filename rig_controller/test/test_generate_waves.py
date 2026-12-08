@@ -500,6 +500,10 @@ def test_source_commit_of_an_installed_copy(tmp_path, monkeypatch):
     # source_commit lives in rig_limits (moved from motion_files 2026-12-01), installed next to
     # generate_waves.
     monkeypatch.setattr(gw.rig_limits, '__file__', str(installed / 'rig_limits.py'))
+    # git hooks export GIT_DIR (absolute in a worktree), and `git -C <dir>` obeys it: without
+    # this, a push from a worktree finds that repository instead of none.
+    monkeypatch.delenv('GIT_DIR', raising=False)
+    monkeypatch.delenv('GIT_WORK_TREE', raising=False)
     assert gw.rig_limits.source_commit() == 'unknown'
     (installed / 'source_dir.txt').write_text(str(SRC.parent) + '\n')
     assert re.fullmatch(r'[0-9a-f]{7,40}(-dirty)?', gw.rig_limits.source_commit())
