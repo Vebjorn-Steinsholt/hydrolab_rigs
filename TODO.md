@@ -26,12 +26,6 @@ in [Done](#done).
   **Next:** book an electrician.
   **Done when:** an e-stop within reach of the tank removes the wavemaker drive's power, tested
   mid-wave, and STARTUP.md, README.md and COMMISSIONING.md name it instead of the breaker.
-- [ ] **C1. Narrow the ladertanken limits.** (yours; laptop)
-  **Next:** compute the largest lab wave's angle and peak speed with today's gain table.
-  **Then:** `min/max_position_deg` = that + 10–20 %, `max_velocity_rpm` = 1.2 × the peak speed,
-  in `wavemakers.yaml`; then close C33 (the table is confirmed, 12-01 and 12-04).
-  **Done when:** `play_dat <largest wave>.dat ladertanken --dry-run` passes, and the same wave
-  25 % higher is refused. T4 keeps it so.
 - [ ] **Vertical oscillator: the stop settings.** (yours; rig) COMMISSIONING.md, *Vertical
   oscillator*, *Open*.
   **Next:** decide each, and write it into COMMISSIONING.md:
@@ -217,7 +211,7 @@ New tests that would catch the problems of the last two months earlier. Claude's
 | T1 | The gtests in the pre-push hook (75) | a C++ change that breaks the controller, reaching a Pi | `.githooks/pre-push` (yours) |
 | T2 | **Recorded-data regression:** a trimmed fixture from 2026-12-04 (WP1, `WM_Position` and the probe CSV around the 1.0 s run, a few hundred kB) and its `.dat`; `transfer_function` must give 1.003 and 0.983 within 0.2 % | analysis changes that move the gain (68, 69, 70 all touched `analyse`; B4 and B5 will) | `rig_controller/test/test_transfer_function.py`, `test/data/` |
 | T3 | **Full stack on fakes:** launch the wavemaker's nodes with `FakeMGate`, play a two-run `.dat` with `play_dat`, check both goals `SUCCEEDED` and the record's commit, `file t0`, `sent` | the launch files, lifecycle manager, bridge and `play_dat` together, today only tested one at a time | a launch test in `rig_controller/test/` |
-| T4 | **Limits against the lab's waves:** the largest lab wave with the current gain table and geometry must fit the yaml's limits with 10–20 % margin, and not more | a gain-table edit that pushes the largest wave past the limits, or limits left wide after C1 | `rig_controller/test/test_rig_limits.py` |
+| T4 | **Limits against the lab's waves:** the largest lab wave with the current gain table and geometry must fit the yaml's limits with 10–20 % margin, and not more | a gain-table edit that pushes the largest wave past the limits, or limits left wide (since C1, 2026-12-08: 0.171 m at 1.3 s needs ±219° / 177 rpm against ±250° / 215 rpm) | `rig_controller/test/test_rig_limits.py` |
 | T5 | **Restart loop on the Pi:** a script that restarts `wavemaker@ladertanken` N times and counts `No Soft stop`, `Driver fault` and activation failures | 56 and start-up races, with numbers instead of "1 in 3" | `rpi/restart_check.sh` (new) |
 | T6 | **Fault injection, each term** (rig): the MGate cable out mid-wave, the power cut mid-wave (the e-stop once C16 is done) | regressions in the fault path after B1 and 61 | COMMISSIONING.md, a *Procedures* step |
 | T7 | **Config consistency:** every `*.yaml` the launch files load parses, every key the controller declares is known, and the rename table catches the old names | a yaml typo found only at configure on the Pi | `rig_controller/test/` |
@@ -242,7 +236,9 @@ items removed on 2026-12-07.
   at full speed through the middle, the power cut at the breaker (`F2026`), the MGate's cable and
   the Pi's cable (both `Modbus link to gateway lost`); each stopped without moving back, named its
   cause and recovered with a service restart (the soft stop mid-wave passed earlier). C3: the
-  flap's direction confirmed. The wavemaker has no e-stop yet: C16 added.
+  flap's direction confirmed. The wavemaker has no e-stop yet: C16 added. C1: the ladertanken
+  limits narrowed to ±250° and 215 rpm (`2ef9466`; the largest lab wave, 0.171 m at 1.3 s, needs
+  ±219° and 177 rpm), the wave passes on the RPi5, dry run and in water; C33 closed with it.
 - **2026-12-07:** TODO laid out as next action and done-when only; homework.md folded into
   *Before the next rig test*; the *Planned features* designs moved into sketches. 76's other
   parts: `rig_tests/` and `sketches/` folders (`0f2def1`), sketch status lines, retired sketches.

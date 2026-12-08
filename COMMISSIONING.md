@@ -15,11 +15,11 @@ both files; gaps in the numbering are the items kept there.
 
 ## Before any motion
 
-- [ ] **1. Narrow the ladertanken limits once the transfer gain is known.** (rig)
-  The limits are ±275° (`min_position_deg` / `max_position_deg`, ±14.6 cm at the flap top) and 240 rpm (`max_velocity_rpm`), raised 2026-10-20 from ±200° / 170 rpm (verified with the lab waves on 2026-10-08, see *Verified so far*). With the provisional gain table and `hinge_height: 0.09`, the largest lab wave (0.171 m / 1.3 s) needs ±248° and 200 rpm; the new limits add 10 % travel and 1.2 × that speed. Not yet run at these strokes. There are no mechanical end stops, so these are the only travel limits.
+- [x] **1. Narrow the ladertanken limits once the transfer gain is known.** (rig)
+  Done 2026-12-08 (`2ef9466`): **±250° and 215 rpm.** The largest lab wave, 0.171 m at 1.3 s (1/15; the lab limit is H < 18 cm, TMR4141 Lab 2 & 3), needs ±219° and 177 rpm with the gain table of 2026-12-01 and the lead 0.000413: +14 % travel, 1.2 × the peak speed. `play_dat --dry-run` on the RPi5 passes it (0.0906 m, 0.438 m/s), and it played in water with the new limits; the same wave 25 % higher (0.214 m) is refused on travel (0.1119 > 0.1033 m) and speed (0.541 > 0.533 m/s), checked against a copy of the yaml. Before: the limits were ±275° (`min_position_deg` / `max_position_deg`, ±14.6 cm at the flap top) and 240 rpm (`max_velocity_rpm`), raised 2026-10-20 from ±200° / 170 rpm (verified with the lab waves on 2026-10-08, see *Verified so far*). With the provisional gain table and `hinge_height: 0.09`, the largest lab wave (0.171 m / 1.3 s) needs ±248° and 200 rpm; the new limits add 10 % travel and 1.2 × that speed. There are no mechanical end stops, so these are the only travel limits.
   - Once the transfer gain is measured (item 33), recompute the required angles and speeds (theory / gain) and narrow the limits to the largest lab wave plus 10–20 %; keep `max_velocity_rpm` at 1.2 × the largest wave's peak speed.
   - If the old system's settings or logs exist, compare its largest commanded stroke and speed with these numbers.
-  - Optional: confirm the drive's degrees are motor degrees by counting the motor pulley's teeth and measuring the belt pitch (teeth × pitch ≈ 190 mm), and check the drive's velocity limit (S-0-0091) is at least 240 rpm.
+  - Optional: confirm the drive's degrees are motor degrees by counting the motor pulley's teeth and measuring the belt pitch (teeth × pitch ≈ 190 mm), and check the drive's velocity limit (S-0-0091) is at least 215 rpm.
   - (Mechanical, for whoever owns the mechanics.) The belt can jump a tooth under hard turns, and the motor encoder does not see it: the flap would then be offset from the zero and the travel limits without any warning. Check belt tension and condition regularly; after long lab sessions run `return_to_upright` and check the flap is visually upright.
 
 - [ ] **2. Linear drive limits.** (rig)
@@ -81,10 +81,10 @@ both files; gaps in the numbering are the items kept there.
 - [ ] **19. Linear drive scaling (lilletanken, mclab).** (rig)
   Read each drive's position and velocity scaling (S-0-0076/77/78, S-0-0044/45/46) and set `drive_m_per_unit`, `drive_velocity_per_unit_per_s`, `drive_direction` and a real `max_velocity_rpm` in `wavemakers.yaml` (today 1.0, 1/6, 1 and 100: placeholders). The vertical oscillator shows how: [Vertical oscillator](#vertical-oscillator-ladertanken), first move.
 
-- [ ] **33. Calibrate the wave-height transfer gain.** (rig; wave probes, flap connected)
+- [x] **33. Calibrate the wave-height transfer gain.** (rig; wave probes, flap connected) Done: the table of 2026-12-01 in `wavemakers.yaml`, confirmed 2026-12-01 (check4, measured / table 0.983–0.996) and 2026-12-04; it sets the limits of item 1.
   `wavemaker_transfer_gain` (default 1.0 = linear theory, in `wavemakers.yaml`) divides the stroke of regular waves to correct the generated height; `wavemaker_transfer_gain_periods` / `wavemaker_transfer_gain_values` replace it with a gain per period. Follow [Transfer gain calibration](#transfer-gain-calibration).
   - The gain holds for one water depth; recalibrate after changing it, or after the calibration from item 14.
-  - Open (2026-10-21): 0.7 s and 1.05–1.15 s came out 11–46 % too low with the table (see *Verified so far*). Jumps that large over 0.05–0.1 s are unlikely to be the flap's transfer function. Before changing the table, check the paddle tracking in the bags (setpoint against position) and repeat 0.063 m / 1.1 s with the probe moved about a quarter wavelength (0.47 m); a large change there points to reflection. Until then, expect lower waves than targeted at those periods.
+  - Superseded by the 2026-12-01 table (2026-10-21, old geometry): 0.7 s and 1.05–1.15 s came out 11–46 % too low with the table (see *Verified so far*). Jumps that large over 0.05–0.1 s are unlikely to be the flap's transfer function. Before changing the table, check the paddle tracking in the bags (setpoint against position) and repeat 0.063 m / 1.1 s with the probe moved about a quarter wavelength (0.47 m); a large change there points to reflection. Until then, expect lower waves than targeted at those periods.
   - Not applied to pregenerated waves; decide whether it should be.
 
 ## Vertical oscillator (ladertanken)
