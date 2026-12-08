@@ -7,8 +7,10 @@ brackets there.
 
 ## Before launch
 
-- [ ] Emergency stop is reachable and released. It is the only hardware stop; stops from the
-      software (web page, bridge, Ctrl-C) do not remove drive power.
+- [ ] The hardware stop is reachable: the ladertanken wavemaker has **no emergency stop yet**,
+      only its circuit breaker (TODO C16); the vertical oscillator has an emergency stop
+      (released). Stops from the software (web page, soft stop, bridge, Ctrl-C) do not remove
+      drive power.
 - [ ] Travel area is clear: nothing and nobody in reach of the flap, actuator or belt.
 - [ ] Water depth measured. If the level has changed since the last session, reset the spring
       tension (item 34) and use the new depth at launch.

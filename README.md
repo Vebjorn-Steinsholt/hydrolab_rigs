@@ -358,7 +358,8 @@ goal's start latency (about 50 ms) doesn't add up over a session. `--runs 1` or 
 plays only some runs (numbers as in the dry run); after a skipped run, the pause is played from
 the previous result. It warns if the running controller's limits differ from
 the yaml's; then stop and find out why. **To stop:** press Ctrl-C in the tmux window, or use
-Stop on the web page, the soft stop or the e-stop. A stop cancels the run and ends `play_dat`.
+Stop on the web page, the soft stop, or cut the power (the ladertanken wavemaker has no e-stop yet:
+its circuit breaker). A stop cancels the run and ends `play_dat`.
 The paddle stops where it is and holds position with the drive enabled; *Return to upright* on
 the web page brings it back.
 
@@ -689,7 +690,7 @@ run table.
 A fault on the drive, the gateway or the network stops the motion and switches the drive off,
 and the page shows the message. Nothing switches the drive on again by itself: on the Pi the
 nodes stay down while the service keeps running. Check the journal
-(`journalctl -u wavemaker@<wavemaker>`), the emergency stop and the drive's mains, then stop and
+(`journalctl -u wavemaker@<wavemaker>`), the emergency stop (where the rig has one), the circuit breaker and the drive's mains, then stop and
 start the service ([rpi/README.md](rpi/README.md#how-it-stops)). What happens in each case, for
 lab personnel: [LAB_PERSONNEL.md](LAB_PERSONNEL.md#faults-and-stopping).
 

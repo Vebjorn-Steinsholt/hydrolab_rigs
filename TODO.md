@@ -20,17 +20,12 @@ in [Done](#done).
 
 ## P1. Safety: stopping, and staying stopped
 
-- [ ] **C9 + C10 + C11. Stops while moving, flap connected.** (yours, with the mechanic; rig)
-  **Next:** one session:
-  1. cancel as the paddle passes the middle at full speed (C9);
-  2. the emergency stop mid-wave (C10, C11);
-  3. the MGate's Ethernet cable pulled mid-wave (C10; C5's 500 ms fault timeout must switch the
-     drive off);
-  4. the Pi's cable pulled mid-wave;
-  5. which way the flap moves for a positive command (C3), on video.
-
-  **Done when:** each stops without moving back, the journal names the cause (`Driver fault:` or
-  the soft stop), a service restart recovers, and each is recorded in COMMISSIONING.md.
+- [ ] **C16. An emergency stop for the ladertanken wavemaker.** (rig; needs an
+  electrician) Today only the circuit breaker cuts its power; the vertical oscillator has an
+  e-stop.
+  **Next:** book an electrician.
+  **Done when:** an e-stop within reach of the tank removes the wavemaker drive's power, tested
+  mid-wave, and STARTUP.md, README.md and COMMISSIONING.md name it instead of the breaker.
 - [ ] **C1. Narrow the ladertanken limits.** (yours; laptop)
   **Next:** compute the largest lab wave's angle and peak speed with today's gain table.
   **Then:** `min/max_position_deg` = that + 10–20 %, `max_velocity_rpm` = 1.2 × the peak speed,
@@ -224,7 +219,7 @@ New tests that would catch the problems of the last two months earlier. Claude's
 | T3 | **Full stack on fakes:** launch the wavemaker's nodes with `FakeMGate`, play a two-run `.dat` with `play_dat`, check both goals `SUCCEEDED` and the record's commit, `file t0`, `sent` | the launch files, lifecycle manager, bridge and `play_dat` together, today only tested one at a time | a launch test in `rig_controller/test/` |
 | T4 | **Limits against the lab's waves:** the largest lab wave with the current gain table and geometry must fit the yaml's limits with 10–20 % margin, and not more | a gain-table edit that pushes the largest wave past the limits, or limits left wide after C1 | `rig_controller/test/test_rig_limits.py` |
 | T5 | **Restart loop on the Pi:** a script that restarts `wavemaker@ladertanken` N times and counts `No Soft stop`, `Driver fault` and activation failures | 56 and start-up races, with numbers instead of "1 in 3" | `rpi/restart_check.sh` (new) |
-| T6 | **Fault injection, each term** (rig): the MGate cable out mid-wave, the emergency stop mid-wave | regressions in the fault path after B1 and 61 | COMMISSIONING.md, a *Procedures* step |
+| T6 | **Fault injection, each term** (rig): the MGate cable out mid-wave, the power cut mid-wave (the e-stop once C16 is done) | regressions in the fault path after B1 and 61 | COMMISSIONING.md, a *Procedures* step |
 | T7 | **Config consistency:** every `*.yaml` the launch files load parses, every key the controller declares is known, and the rename table catches the old names | a yaml typo found only at configure on the Pi | `rig_controller/test/` |
 | T8 | `probe_calibration` on the two 2026-12-04 records (72's tests) | the curvature and zero drift that misled 12-04 | `rig_controller/test/test_probe_calibration.py` |
 | T9 | **Docs links:** every relative link in a `.md` resolves, and every TODO item number cited in a sketch exists here or in COMMISSIONING.md | links to retired sketches and removed items (76) | a small pytest in the hook |
@@ -243,7 +238,11 @@ items removed on 2026-12-07.
   downgraded to watch only (P5). The page clears the return's reply when the paddle
   moves again (`2a5eea5`). C15: both drives' `.par` and the gateway backed up (`315e79f`), the
   zero and limits in [MGATE_config_backup/README.md](MGATE_config_backup/README.md). P-0-4088 =
-  0x0028 on the vertical drive.
+  0x0028 on the vertical drive. C9 + C10 + C11, the stops while moving, flap connected: cancel
+  at full speed through the middle, the power cut at the breaker (`F2026`), the MGate's cable and
+  the Pi's cable (both `Modbus link to gateway lost`); each stopped without moving back, named its
+  cause and recovered with a service restart (the soft stop mid-wave passed earlier). C3: the
+  flap's direction confirmed. The wavemaker has no e-stop yet: C16 added.
 - **2026-12-07:** TODO laid out as next action and done-when only; homework.md folded into
   *Before the next rig test*; the *Planned features* designs moved into sketches. 76's other
   parts: `rig_tests/` and `sketches/` folders (`0f2def1`), sketch status lines, retired sketches.

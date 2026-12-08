@@ -349,7 +349,8 @@ Passed 2026-10-23, with the messages of the time (one rig at a time, port 8080 f
 
 ### Rig test (wavemaker and vertical together)
 
-`OSCILLATOR=vertical`, both drives' mains on, E-stop within reach.
+`OSCILLATOR=vertical`, both drives' mains on, the oscillator's E-stop and the wavemaker's
+circuit breaker (it has no E-stop yet) within reach.
 
 1. `sudo systemctl start wavemaker@ladertanken`, then `sudo systemctl start oscillator@ladertanken`:
    both run, `systemctl is-active soft_stop@ladertanken` says `active`, and the journal of

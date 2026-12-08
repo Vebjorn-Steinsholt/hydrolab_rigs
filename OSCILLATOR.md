@@ -236,7 +236,7 @@ friction or the drive's gains). On the PC this also needed the current
   and `wavemakers.launch.py` (`attempt_respawn_reconnection: False`, commit `d192733`);
   checked locally with `bridge_node` under the lifecycle manager (True: active again after
   10 s; False: stays unconfigured), then on the rig: oscillator, drive switched off in
-  LinMot-Talk, and the ladertanken wavemaker, e-stop (`Driver fault: drive error F2026`,
+  LinMot-Talk, and the ladertanken wavemaker, power cut (`Driver fault: drive error F2026`,
   undervoltage in the power section). Both end with `Managed nodes have been reset` and
   nothing after it; the service keeps running with the nodes down until it is restarted.
 - Unexplained, once: `Stopped: client heartbeat (LabVIEW or web page) lost` during a

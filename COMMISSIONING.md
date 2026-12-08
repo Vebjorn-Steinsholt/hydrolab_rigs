@@ -25,10 +25,10 @@ both files; gaps in the numbering are the items kept there.
 - [ ] **2. Linear drive limits.** (rig)
   Confirm the configured minimum and maximum (0.0–0.5 m in `wavemakers.yaml`) for lilletanken and mclab.
 
-- [ ] **3. Direction, feedback and zero are correct.** (rig)
-  - Positive command gives the expected physical direction. The drive moves positive in degrees first, as commanded (2026-10-07); which way the paddle moves has not been seen yet. Check it with someone at the paddle or a phone camera, at the latest when the flap is reconnected (item 11).
+- [x] **3. Direction, feedback and zero are correct.** (rig)
+  - Positive command gives the expected physical direction. The drive moves positive in degrees first, as commanded (2026-10-07); the paddle moves the expected way for a positive command, flap connected (confirmed 2026-12-08).
   - Done 2026-10-07: position feedback follows the setpoint with the same sign; `return_to_upright` settles at 0° (±0.002° in the drive software), the upright reference.
-  - Angular conversion (`actuator_lead_m_per_degree: 0.00053`) matches the real mechanism; see [Actuator conversion calibration](#actuator-conversion-calibration).
+  - Angular conversion (`actuator_lead_m_per_degree: 0.00053`) matches the real mechanism; its calibration is item 14, see [Actuator conversion calibration](#actuator-conversion-calibration).
 
 - [ ] **4. Communication is correct and stable.** (rig)
   - IP address, Modbus port, unit ID and PROFIBUS address are correct and unique.
@@ -54,17 +54,17 @@ both files; gaps in the numbering are the items kept there.
 
 ## First motion
 
-- [ ] **9. Confirm the drive keeps following after a stop.** (rig)
+- [x] **9. Confirm the drive keeps following after a stop.** (rig)
   `IndraDriveActuator::halt()` holds the last commanded target instead of using Drive Halt, which made the drive ignore later setpoints. Every stop, cancel and return relies on this.
   - Done 2026-10-07: after a Ctrl-C cancel, a new wave starts and the paddle moves, and `return_to_upright` brings it back to 0° (drive reading −0.0020° to +0.0017° at rest).
   - Done 2026-10-08, flap connected: the `cancel_all_goals` service stops a running wave, and new waves start afterwards.
-  - Still to check: stop at speed (cancel as the paddle passes the middle) and check it stops without moving back.
+  - Done 2026-12-08, flap connected: cancel as the paddle passes the middle at full speed; it stops without moving back.
 
-- [ ] **10. Stopping and failures while moving.** (rig)
-  Test while a wave runs: bridge stop, emergency stop, network and gateway disconnection. The actuator must disable safely after deactivation or communication loss. Cancel by Ctrl-C (2026-10-07), by the `cancel_all_goals` service and lifecycle deactivation through the lifecycle manager (2026-10-08) are done.
+- [x] **10. Stopping and failures while moving.** (rig)
+  Test while a wave runs: bridge stop, the soft stop, the power cut (circuit breaker; the ladertanken wavemaker has no emergency stop yet, TODO C16), network and gateway disconnection. The actuator must disable safely after deactivation or communication loss. Cancel by Ctrl-C (2026-10-07), by the `cancel_all_goals` service and lifecycle deactivation through the lifecycle manager (2026-10-08) are done. The MGate's Ethernet cable pulled mid-wave, flap connected: passed 2026-12-08 (the gateway's 500 ms fault timeout switched the drive off). The soft stop mid-wave passed earlier (date not recorded); the power cut at the circuit breaker mid-wave, flap connected, passed 2026-12-08. The Pi's cable pulled mid-wave (2026-12-08 10:11:44): `Driver fault: Modbus link to gateway lost`, nodes reset; the service restart recovered (10:16, drive enabled, A0108). In the journal the two cables look the same (the same message).
 
-- [ ] **11. Rechecks with the flap reconnected.** (rig)
-  The flap was reconnected and run in water on 2026-10-08 (lab waves, see *Verified so far*), before items 9 and 10 were finished. Still to recheck with the flap connected: which way the flap moves for a positive command (item 3), and the emergency stop while a wave runs (item 10).
+- [x] **11. Rechecks with the flap reconnected.** (rig)
+  The flap was reconnected and run in water on 2026-10-08 (lab waves, see *Verified so far*), before items 9 and 10 were finished. Done with the flap connected: which way the flap moves for a positive command (item 3, 2026-12-08), the soft stop mid-wave (date not recorded), the power cut at the circuit breaker while a wave runs (item 10, 2026-12-08).
 
 ## Tuning and calibration
 
@@ -793,6 +793,9 @@ sudo systemctl restart oscillator@ladertanken
 - The MGate configuration of 2026-11-11 (both rigs working, wavemaker fault value `0x0002`) is in
   the repository: [`MGATE_config_backup/`](MGATE_config_backup/README.md).
 
+- [ ] **16. An emergency stop for the ladertanken wavemaker.** (rig; needs an electrician)
+  It has none yet: the drive's power is cut only at the circuit breaker (the vertical oscillator has an emergency stop). Fit one within reach of the tank that removes the wavemaker drive's power, test it mid-wave (item 10), and then name it in STARTUP.md and README.md instead of the breaker.
+
 ## Recommended test order on the rig
 
 1. Complete the physical checks above.
@@ -802,7 +805,7 @@ sudo systemctl restart oscillator@ladertanken
 4. Test the lifecycle transitions by hand and confirm that activation causes no motion.
 5. Call `return_to_upright`, then send a very small, low-frequency goal.
 6. Test cancel, then a second goal, deactivation while moving, communication loss and the
-   emergency stop.
+   emergency stop (on the ladertanken wavemaker, none yet: the circuit breaker).
 7. Plot `wavemaker_setpoint` against `wavemaker_position` and tune `positioning_velocity_margin`.
 8. Enable the lifecycle manager only after manual testing succeeds.
 
@@ -810,7 +813,8 @@ sudo systemctl restart oscillator@ladertanken
 
 Kept as a record of physical checks already done.
 
-- Emergency stop is accessible, tested, and removes actuator power.
+- The ladertanken wavemaker has **no emergency stop yet** (TODO C16): its power is cut only at
+  the circuit breaker. The vertical oscillator has one.
 - Mechanical guards, couplings, linkage, attachment and fasteners are secure.
 - Full travel is physically clear (wavemaker, actuator, tank walls, personnel area).
 - The actuator is mounted rigidly, without backlash or free play.
@@ -834,7 +838,7 @@ Kept as a record of physical checks already done.
 - Terminal-mode launch, interface inspection, configure without activate, and goal rejection while inactive.
 - Lab waves, flap connected, 1.01 m water depth, limits ±200° and 170 rpm (2026-10-08). All eight steps ran, each followed by `return_to_upright` with the flap upright afterwards. In order of rising acceleration, as `height` [m] / `period` [s] (run with the action's old `amplitude` field, H/2; lab steepness; expected drive angle and peak speed by linear theory): 0.026 / 1.0 (1/60; ±21°, 22 rpm), 0.049 / 1.2 (1/45; ±45°, 40 rpm), 0.074 / 1.2 (1/30; ±68°, 60 rpm), 0.108 / 1.5 (1/30; ±132°, 92 rpm), 0.051 / 0.7 (1/15; ±35°, 53 rpm), 0.104 / 1.0 (1/15; ±83°, 87 rpm), 0.148 / 1.2 (1/15; ±137°, 119 rpm), 0.171 / 1.3 (1/15, the largest lab wave; ±173°, 139 rpm). Wave heights were not measured (item 33).
 - `cancel_all_goals` stops a running wave, flap connected (2026-10-08).
-- Flap geometry (2026-10-20): the pivot is about 9 cm above the tank floor, with the wall below it closed (`hinge_height: 0.09`; it was 0.0 before). The flap top can travel 52 cm forward of upright (≈ 981° at 0.00053 m/deg), so the mechanism is not the forward limit: the drive's 500° (26.5 cm) and the controller's 275° (14.6 cm) are. The backward limit has not been measured. Which drive direction is forward has not been confirmed (item 3).
+- Flap geometry (2026-10-20): the pivot is about 9 cm above the tank floor, with the wall below it closed (`hinge_height: 0.09`; it was 0.0 before). The flap top can travel 52 cm forward of upright (≈ 981° at 0.00053 m/deg), so the mechanism is not the forward limit: the drive's 500° (26.5 cm) and the controller's 275° (14.6 cm) are. The backward limit has not been measured. The direction was confirmed on 2026-12-08 (item 3).
 - Wave heights at 1.3 s with the provisional gain table, `hinge_height: 0.09` and limits ±275° / 240 rpm (2026-10-20, 1.0 m depth): 0.137 m (1/19) measured 0.13977 m (+2.0 %); 0.171 m (1/15, the largest lab wave; ±248°, 200 rpm, the largest stroke run so far) measured 0.1649 m (−3.6 %). The mechanics showed no problems.
 - Gain calibration with WP1 (2026-10-20, `Calib20oct.BIN`, 24 runs at 0.6–2.0 s, 1/60–1/20, 1.0 m depth): new gain = gain used × measured / target. 0.9–2.0 s is flat at 0.76 ± 3.7 % for 1/60–1/28; 0.6 s gives 0.64 and 0.8 s about 0.70; 1/20 waves come out about 4 % lower. Repeats of 1.0 s / 0.026 m at the start and end differ by 6 %; the pauses between runs (8–20 s) were too short for the tank to calm. Table set to one point per period: [0.6, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2.0] → [0.64, 0.70, 0.78, 0.80, 0.71, 0.76, 0.76, 0.75, 0.75, 0.75, 0.74, 0.76].
 - Gain table check (2026-10-21, 1.0 m depth, gain table as merged): (measured − target) / target for 0.026 m / 1.0 s (1/60) 0 % at the start, middle and end of the session; 0.052 m / 1.0 s −1.0 %; 0.112 m / 1.5 s 0 %; 0.020 m / 0.5 s (outside the table, 0.64 used) +17.5 %; 0.026 m / 0.7 s −46.2 %; 0.057 m / 1.05 s −14.0 %; 0.063 m / 1.1 s −16.7 %; 0.069 m / 1.15 s −10.9 %. The table points at 1.0 s and 1.5 s hold, and the repeat scatter was zero, but 0.7 s and 1.05–1.15 s come out far too low (see item 33).
