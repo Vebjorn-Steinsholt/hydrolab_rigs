@@ -1,4 +1,5 @@
 #include <chrono>
+#include <cstdarg>
 #include <fstream>
 #include <cstdio>
 #include <atomic>
@@ -18,6 +19,8 @@
 #include <rclcpp_lifecycle/lifecycle_node.hpp>
 #include "lifecycle_msgs/msg/state.hpp"
 #include "lifecycle_msgs/msg/transition.hpp"
+#include "lifecycle_msgs/srv/change_state.hpp"
+#include "rcutils/logging.h"
 #include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/float64.hpp"
 #include "rig_interfaces/action/move_rig.hpp"
@@ -34,6 +37,59 @@ namespace
 
 using MoveRig = rig_interfaces::action::MoveRig;
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
+
+// Keeps every log line while it lives, and still prints them (git show 80f4ed1:remaining_items_sketch.md, 66).
+// The output handler is a plain function pointer, so the state is static: one at a time.
+struct LogCapture
+{
+  static inline std::mutex mutex;
+  static inline std::vector<std::string> lines;
+  static inline rcutils_logging_output_handler_t previous = nullptr;
+
+  LogCapture()
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    lines.clear();
+    previous = rcutils_logging_get_output_handler();
+    rcutils_logging_set_output_handler(&handle);
+  }
+
+  ~LogCapture()
+  {
+    rcutils_logging_set_output_handler(previous);
+  }
+
+  LogCapture(const LogCapture &) = delete;
+  LogCapture & operator=(const LogCapture &) = delete;
+
+  static void handle(
+    const rcutils_log_location_t * location, int severity, const char * name,
+    rcutils_time_point_value_t timestamp, const char * format, va_list * args)
+  {
+    va_list copy;
+    va_copy(copy, *args);
+    char text[1024];
+    std::vsnprintf(text, sizeof text, format, copy);
+    va_end(copy);
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      lines.emplace_back(text);
+    }
+    if (previous != nullptr) {
+      previous(location, severity, name, timestamp, format, args);
+    }
+  }
+
+  static int count(const std::string & part)
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    int n = 0;
+    for (const auto & line : lines) {
+      n += line.find(part) != std::string::npos ? 1 : 0;
+    }
+    return n;
+  }
+};
 
 class FakeActuator final : public rig_controller::Actuator
 {
@@ -52,6 +108,7 @@ public:
 
   bool start(const rclcpp::Logger &) override
   {
+    std::this_thread::sleep_for(start_delay);  // the drive's enable takes time (item 36)
     started = true;
     return true;
   }
@@ -123,6 +180,7 @@ public:
   }
 
   bool started{false};
+  std::chrono::milliseconds start_delay{0};  // start() blocks this long
   int stop_count{0};
   int halt_count{0};
   std::atomic<int> write_count{0};
@@ -457,6 +515,7 @@ TEST_F(ControllerNodeTest, LifecycleConfigureActivateDeactivate)
 
 TEST_F(ControllerNodeTest, PregeneratedActionCompletesAndKeepsActuatorEnabled)
 {
+  LogCapture log;
   FakeActuator * fake = nullptr;
   auto factory = [&fake](rclcpp_lifecycle::LifecycleNode &) {
       auto actuator = std::make_unique<FakeActuator>();
@@ -493,10 +552,13 @@ TEST_F(ControllerNodeTest, PregeneratedActionCompletesAndKeepsActuatorEnabled)
   EXPECT_EQ(result_future.get().code, rclcpp_action::ResultCode::SUCCEEDED);
   EXPECT_EQ(fake->halt_count, 1);
   EXPECT_TRUE(fake->started);
+  // The flap is already at the first position: no blend, so no blend line (TODO 66).
+  EXPECT_EQ(LogCapture::count("Blending"), 0);
 }
 
 TEST_F(ControllerNodeTest, PregeneratedGoalBlendsFromMeasuredPosition)
 {
+  LogCapture log;
   FakeActuator * fake = nullptr;
   auto factory = [&fake](rclcpp_lifecycle::LifecycleNode &) {
       auto actuator = std::make_unique<FakeActuator>();
@@ -542,6 +604,8 @@ TEST_F(ControllerNodeTest, PregeneratedGoalBlendsFromMeasuredPosition)
   // Without the blend the first sample would be a 0.05 m step. Peak blend speed is
   // 0.094 m/s, so a 10 ms cycle moves about 1 mm; allow 3 mm for loop jitter.
   EXPECT_LT(fake->max_step, 0.003);
+  // Every blend is logged with its distance and length (TODO 66).
+  EXPECT_EQ(LogCapture::count("Blending 50.0 mm over 1.0 s into the goal"), 1);
 }
 
 TEST_F(ControllerNodeTest, CancelledActionHaltsAndAcceptsNextGoal)
@@ -697,6 +761,91 @@ TEST_F(ControllerNodeTest, CancelAllGoalsCancelsARunningGoal)
   auto result_future = action_client->async_get_result(goal_handle);
   ASSERT_TRUE(spin_until(executor, result_future, std::chrono::seconds(2)));
   EXPECT_EQ(result_future.get().code, rclcpp_action::ResultCode::CANCELED);
+}
+
+// Item 36: on_activate blocks while the drive starts (1 s here). The soft stop subscription
+// has its own callback group, so the messages are still taken during that second, and the
+// liveness check after activation finds them recent. Without the group it logs the timeout.
+TEST_F(ControllerNodeTest, SoftStopServedDuringBlockingActivate)
+{
+  using ChangeState = lifecycle_msgs::srv::ChangeState;
+  const std::string ns = "/soft_stop_during_activate_test";
+  LogCapture log;
+  auto factory = [](rclcpp_lifecycle::LifecycleNode &) {
+      auto actuator = std::make_unique<FakeActuator>();
+      actuator->start_delay = std::chrono::milliseconds(1000);
+      return actuator;
+    };
+  // node_options without with_soft_stop_released(): that sets soft_stop_timeout_s to 1e6,
+  // which hides the bug. This test needs the default 0.2 s.
+  auto node = std::make_shared<ControllerNode>(
+    rclcpp::NodeOptions()
+    .arguments({"--ros-args", "-r", "__ns:=" + ns})
+    .parameter_overrides({
+    rclcpp::Parameter("wavemaker_type", "piston"),
+    rclcpp::Parameter("travel_minimum_m", 0.0),
+    rclcpp::Parameter("travel_maximum_m", 0.5),
+    rclcpp::Parameter("upright_position_m", 0.25),
+    rclcpp::Parameter("water_depth", 1.0),
+    rclcpp::Parameter("flap_attachment_height", 0.0),
+    rclcpp::Parameter("actuator_upright_angle_deg", 0.0),
+    }), factory);
+
+  // The node spins on its own thread, as in the service.
+  rclcpp::executors::MultiThreadedExecutor node_executor;
+  node_executor.add_node(node->get_node_base_interface());
+  std::thread node_thread([&node_executor]() {node_executor.spin();});
+
+  // The soft stop node: released, every 50 ms.
+  auto soft_stop_node = std::make_shared<rclcpp::Node>(
+    "soft_stop_publisher", rclcpp::NodeOptions().arguments({"--ros-args", "-r", "__ns:=" + ns}));
+  auto soft_stop_publisher = soft_stop_node->create_publisher<std_msgs::msg::Bool>(
+    "soft_stop", rclcpp::QoS(1).reliable().transient_local());
+  std::atomic<bool> publishing{true};
+  std::thread publisher_thread([&]() {
+      std_msgs::msg::Bool released;
+      released.data = false;
+      while (publishing.load()) {
+        soft_stop_publisher->publish(released);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      }
+    });
+
+  // Transitions through the lifecycle service, as the lifecycle manager does, so on_activate
+  // runs in the node's executor. trigger_transition() would run it in this thread instead.
+  auto client_node = std::make_shared<rclcpp::Node>(
+    "change_state_client", rclcpp::NodeOptions().arguments({"--ros-args", "-r", "__ns:=" + ns}));
+  auto change_state = client_node->create_client<ChangeState>("controller/change_state");
+  rclcpp::executors::MultiThreadedExecutor client_executor;
+  client_executor.add_node(client_node);
+  auto transition = [&](uint8_t id) {
+      auto request = std::make_shared<ChangeState::Request>();
+      request->transition.id = id;
+      auto future = change_state->async_send_request(request);
+      return spin_until(client_executor, future, std::chrono::seconds(5)) &&
+             future.get()->success;
+    };
+
+  ASSERT_TRUE(change_state->wait_for_service(std::chrono::seconds(2)));
+  EXPECT_TRUE(transition(lifecycle_msgs::msg::Transition::TRANSITION_CONFIGURE));
+  // Let the subscription connect, so the liveness check is armed before activation.
+  const auto connected_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (LogCapture::count("Soft stop connected") == 0 &&
+    std::chrono::steady_clock::now() < connected_deadline)
+  {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  ASSERT_EQ(LogCapture::count("Soft stop connected"), 1);
+
+  EXPECT_TRUE(transition(lifecycle_msgs::msg::Transition::TRANSITION_ACTIVATE));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  EXPECT_EQ(LogCapture::count("No Soft stop message received"), 0);
+
+  publishing.store(false);
+  publisher_thread.join();
+  EXPECT_TRUE(transition(lifecycle_msgs::msg::Transition::TRANSITION_DEACTIVATE));
+  node_executor.cancel();
+  node_thread.join();
 }
 
 TEST_F(ControllerNodeTest, SinusoidalGoalBlendsFromMeasuredPosition)

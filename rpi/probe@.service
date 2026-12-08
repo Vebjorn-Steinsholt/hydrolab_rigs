@@ -1,0 +1,24 @@
+[Unit]
+Description=Wave probe (HC-SR04 on /dev/wave_probe), run as %i
+# time-sync.target: stamps are only as good as the clock; it waits for chrony's first step
+# when chrony-wait.service is enabled (below).
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=exec
+User=%i
+WorkingDirectory=/home/%i
+Environment=PYTHONUNBUFFERED=1 RCUTILS_COLORIZED_OUTPUT=0
+EnvironmentFile=/etc/default/probe
+ExecStart=/home/%i/ros_ws/src/hydrolab_rigs/rpi/probe.sh
+KillSignal=SIGINT
+TimeoutStopSec=10
+# Unlike the rig units (Restart=no): the probe moves nothing, and a crash should not need a
+# person. A USB unplug alone doesn't stop the node (it reopens every reopen_s).
+Restart=on-failure
+RestartSec=5
+
+# Unlike the rig units, enabled: starting at boot moves nothing.
+[Install]
+WantedBy=multi-user.target

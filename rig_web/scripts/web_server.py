@@ -91,6 +91,9 @@ RIG_TEXTS = {
 }
 LOG_HISTORY = 300        # log lines kept for pages that connect later
 STARTING_RE = re.compile(r'height ([-+0-9.eE]+) m, period ([-+0-9.eE]+) s')
+# Terminal colour codes (ESC [ ... m) some nodes put in their log text, e.g. nav2's lifecycle
+# manager's bold blue: meant for a terminal, shown as text on the page.
+ANSI_ESCAPE_RE = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 RETURN_STATUS = {
     0: 'SUCCESS', 1: 'CONTROLLER_INACTIVE', 2: 'BUSY', 3: 'ACTUATOR_NOT_READY',
     4: 'TIMEOUT', 5: 'ACTUATOR_FAULT', 6: 'POSITION_INVALID',
@@ -219,7 +222,7 @@ class WebNode(Node):
             'stamp': msg.stamp.sec + msg.stamp.nanosec * 1e-9,
             'level': LOG_LEVELS.get(msg.level, str(msg.level)),
             'node': msg.name[len(prefix):].lstrip('.') or msg.name,
-            'text': msg.msg,
+            'text': ANSI_ESCAPE_RE.sub('', msg.msg),
         }
         with self._lock:
             self._log_count += 1

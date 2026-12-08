@@ -33,6 +33,25 @@ interfaces, tests and the transfer gain calibration are for lab personnel, in
 - [Generating oscillator motion files](#generating-oscillator-motion-files)
 - [If it stops](#if-it-stops)
 
+**Every document, and who it is for:**
+
+| Document | For | What |
+|---|---|---|
+| README (this file) | Users | Running the rigs and making motion files |
+| [STARTUP.md](STARTUP.md) | Users | The checklist before every lab session |
+| [OSCILLATOR.md](OSCILLATOR.md) | Users and lab personnel | The sloshing oscillator: the rig, its decisions and tests |
+| [LAB_PERSONNEL.md](LAB_PERSONNEL.md) | Lab personnel | Building, configuration, interfaces, tests, transfer gain calibration |
+| [COMMISSIONING.md](COMMISSIONING.md) | Lab personnel | One-time checks on the rig, and the record of what was verified |
+| [rpi/README.md](rpi/README.md) | Lab personnel | The Pis: the services, install, troubleshooting, the probe Pi |
+| [windows/README.md](windows/README.md) | Users | Double-click start and stop on a Windows lab computer |
+| [wave_probe/README.md](wave_probe/README.md) | Users and lab personnel | The HC-SR04 wave probe: zero, recording, `probe_bag_to_csv` |
+| [drivers/mgate5101_driver/MAPPING.md](drivers/mgate5101_driver/MAPPING.md) | Lab personnel | The MGate's PROFIBUS-to-Modbus register mapping |
+| [MGATE_config_backup/](MGATE_config_backup/README.md) | Lab personnel | MGate configuration backups and how to restore them |
+| [firmware/linmot_serial_bridge/drive_config/](firmware/linmot_serial_bridge/drive_config/README.md) | Lab personnel | The LinMot drive's settings and backups |
+| [TODO.md](TODO.md) | The maintainer | Open work: the next action for each item; *Before the next rig test* first |
+| [sketches/](sketches/README.md) | The maintainer | The design for each item, and what to do with each sketch |
+| [rig_tests/](rig_tests/README.md) | The maintainer | Each rig day's plan and results, by date |
+
 ## Lab computers
 
 Each lab has its own Raspberry Pi, named after the wavemaker in `wavemakers.yaml`: hostname
@@ -44,7 +63,13 @@ see each other's nodes.
 | ladertanken | `ladertanken-rpi` | `ladertanken` | 1 |
 
 Log in with `ssh ladertanken@ladertanken-rpi.local`. Do not use the old Raspberry Pi default user
-`pi`. On a Windows lab computer, the files in [windows/](windows/README.md) start and stop the rigs
+`pi`.
+
+The HC-SR04 wave probe has a Pi of its own, an RPi4 (hostname `wave-probe-rpi`, 192.168.1.169,
+user `WP`), on the same ROS domain as the rig it stands in. It runs only `wave_probe_node`
+([wave_probe/README.md](wave_probe/README.md)); its setup is in
+[rpi/README.md](rpi/README.md#the-probe-pi-rpi4), *The probe Pi*. Record the probe's bag there:
+the rig Pis don't build `wave_probe_interfaces`. On a Windows lab computer, the files in [windows/](windows/README.md) start and stop the rigs
 with a double-click.
 
 Set the lab's domain on the Pi and on every computer that should talk to it, for example in
@@ -191,7 +216,7 @@ steps and the log are in [COMMISSIONING.md](COMMISSIONING.md#vertical-oscillator
 `drive_name: indradrive`, `drive_motion: linear` with the drive's units
 (`drive_m_per_unit: 0.001`, `drive_velocity_per_unit_per_s: 6.0`, `drive_direction: -1`, see
 [Actuator and limits](LAB_PERSONNEL.md#actuator-and-limits)), travel −0.2…0.2 m around upright 0, speed limit
-`max_velocity_rpm: 2700` (0.45 m/s, tested on the rig 2026-11-24, [COMMISSIONING.md, *Done*](COMMISSIONING.md#done)).
+`max_velocity_rpm: 4300` (0.717 m/s, tested on the rig 2026-11-25, [COMMISSIONING.md, *Test 7*](COMMISSIONING.md#test-7-speed-up-to-07-ms-done-2026-11-25)).
 
 **Start and stop** on the ladertanken Pi, through the oscillator service with
 `OSCILLATOR=vertical` in `/etc/default/oscillator` ([rpi/README.md](rpi/README.md#oscillator)):
@@ -219,8 +244,19 @@ is, drive enabled; **Return to upright** brings it back to mid-travel. Motion fi
 and play with `play_dat <file> vertical --rig oscillator`; the speed limit comes from the yaml.
 
 **Tracking (2026-11-09, no load, no water):** the slide follows the setpoint with about 180 ms of
-lag; the stroke reaches 97 % at a 2 s period and 90 % at 1 s, for any stroke. It is not tuned yet
-and depends on the load (TODO item 46). Record `oscillator_position` with every run.
+lag. It is not tuned yet and depends on the load (TODO item 46).
+
+**The slide moves less than asked at short periods.** The drive smooths its target, so the
+stroke reached is a share of the stroke asked, the same for any stroke (naked load, 2026-11-20
+and 11-25):
+
+| Period | 3.0 s | 2.0 s | 1.5 s | 1.2 s | 1.0 s | 0.8 s | 0.6 s |
+|---|---|---|---|---|---|---|---|
+| Stroke reached | 99 % | 97 % | 96 % | 93 % | 90 % | 84 % | 72 % |
+
+Nothing corrects for it, on purpose: a correction would raise the commanded speeds and refuse
+some runs. Record `oscillator_position` with every run and use the stroke measured there, not
+the goal's.
 
 ## Generating motion files
 
@@ -472,6 +508,29 @@ differ from the yaml's. `--runs 2-3` plays only some runs. `--min-m`, `--max-m`,
 `--max-velocity-mps` and `--upright-m` override the yaml; without a name, give the first three.
 See `play_dat --help`.
 
+**The record.** Every play (not `--dry-run`) writes `<file>_played_<YYYYmmdd-HHMMSS>.txt` next
+to the `.dat`, and prints its name; a second play in the same second gets `-2`. Keep it with the
+`.dat` and the probe data. It is written line by line, so a Ctrl-C keeps what was played:
+
+```text
+commit       616cfa9
+command      play_dat session_waves.dat ladertanken
+upright upright at 0.0001 m
+file t0      2026-12-03T10:15:03.412+01:00  1796289303.412
+run 0   regular   sent      2026-12-03T10:15:03.412+01:00
+run 0   regular   SUCCEEDED 2026-12-03T10:15:41.430+01:00
+```
+
+- The header also has the time, the folder, the namespace and the limits used.
+- `WARNING` as the first line (and in the terminal) means the computer had local changes: the
+  commit alone doesn't say which code ran.
+- `upright`: the flap is returned to upright before the first goal; this is the result.
+- `file t0`: the wall time of the file's time 0. `probe_bag_to_csv --played <record>` uses it
+  as time 0 ([wave_probe/README.md](wave_probe/README.md)). With `--runs`, a new line each time
+  the timeline restarts.
+- One line per goal event: `sent`, then `SUCCEEDED`, `ABORTED`, `CANCELLED`, `rejected` or
+  `CTRL-C`.
+
 ### Making your own motion file
 
 Use `generate_waves` where you can: it applies the wavemaker's geometry, gain table and limits for
@@ -585,7 +644,7 @@ ros2 run rig_controller play_dat session_motion.dat vertical --rig oscillator --
 
 | Option | Use |
 |---|---|
-| `--max-jerk-mps3 3.0` | Warn above this peak jerk [m/s³]; default 3.0, the vertical IndraDrive's jerk limit (S-0-0193) |
+| `--max-jerk-mps3 3.0` | Warn above this peak jerk [m/s³]; default 3.0, the vertical IndraDrive's jerk limit (S-0-0193). Informational: the limit had no measurable effect up to 6 m/s³ (COMMISSIONING.md, Test 5) |
 | `--max-velocity-mps` | Override the speed limit from the yaml; the printed `play_dat` command then carries the same value |
 | `--dt 0.01` | Sample interval [s], whole milliseconds; default 0.02 |
 | `--show` / `--no-plot` | Also open the plot in a window / do not write the `.png` |
@@ -595,15 +654,17 @@ ros2 run rig_controller play_dat session_motion.dat vertical --rig oscillator --
 
 | Oscillator | Travel (around upright) | Speed | Acceleration |
 |---|---|---|---|
-| `vertical` | −0.2…+0.2 m (upright 0) | 0.45 m/s (`max_velocity_rpm` 2700 × 10 mm/min) | none set |
+| `vertical` | −0.2…+0.2 m (upright 0) | 0.717 m/s (`max_velocity_rpm` 4300 × 10 mm/min) | none set |
 | `sloshing` | 0.015…0.185 m (upright 0.1 m) | 2.0 m/s (the LinMot's default) | 9.81 m/s² |
 
 A run outside them is listed as `skipped` with the reason and left out of the file.
 
 **Jerk is a warning, not a skip.** The drive does not refuse a motion with more jerk than its
-limit; it rounds it off, so the slide moves less than asked. The run is kept, its peak jerk is in
-the run table, and the program prints `run N: peak jerk J m/s^3 above 3.0: the drive rounds the
-motion off`. A sine of stroke s and period T has a peak jerk of (s/2)(2π/T)³: 20 mm at 1 s is
+limit. The run is kept, its peak jerk is in the run table, and the program prints `run N: peak
+jerk J m/s^3 above 3.0: the drive rounds the motion off`. Measured on 2026-11-25 (COMMISSIONING.md,
+Test 5), the limit has no effect up to 6 m/s³: runs above it lose no more stroke than runs
+below it at the same period. The vertical oscillator does lose stroke at short periods (90 % at
+1 s, 72 % at 0.6 s), but in the drive's handling of each target, whatever the jerk. A sine of stroke s and period T has a peak jerk of (s/2)(2π/T)³: 20 mm at 1 s is
 2.5 m/s³, 20 mm at 0.8 s is 4.8. Irregular runs reach the limit sooner, because jerk grows with
 f³ and the band reaches 3 fp.
 

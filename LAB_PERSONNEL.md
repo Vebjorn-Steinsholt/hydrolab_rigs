@@ -15,6 +15,7 @@ the check before every session in [STARTUP.md](STARTUP.md), open work in [TODO.m
   - [Launch arguments](#launch-arguments)
 - [Motion files: background](#motion-files-background)
   - [Transfer gain from a run](#transfer-gain-from-a-run)
+  - [Calibrating a wave probe](#calibrating-a-wave-probe)
 - [Interfaces](#interfaces)
 - [How a motion runs](#how-a-motion-runs)
 - [Faults and stopping](#faults-and-stopping)
@@ -28,7 +29,7 @@ the check before every session in [STARTUP.md](STARTUP.md), open work in [TODO.m
 | `drivers/mgate5101_driver` | Standalone C++ driver: cyclic Modbus TCP client for the MGate (`MGateDriver`) and the IndraDrive state machine on top of it (`IndraDrive`). Includes `poll_rate_probe` and a monitor/move example. Register mapping is explained in [MAPPING.md](drivers/mgate5101_driver/MAPPING.md). |
 | `drivers/linmot_serial_driver` | Standalone C++ driver for the LinMot oscillator: the serial link to the Arduino serial-to-CAN bridge (`SerialBridge`, firmware in `firmware/linmot_serial_bridge`) and the LinMot drive's start-up and faults on top of it (`LinMotDrive`). `linmot_probe` checks the link without moving anything. Not used by the controller yet. |
 | `rig_interfaces` | `MoveRig` action, `ReturnToUpright` and `CancelAllGoals` services. |
-| `rig_controller` | `controller_node` (the lifecycle controller), the wave and trajectory maths, the IndraDrive actuator adapter, and `bridge_node` (see the note below). Also the Python tools: `play_dat`, `generate_waves`, `generate_oscillations` and `transfer_function` (the wavemaker's gain from a run and a probe record; [Transfer gain from a run](#transfer-gain-from-a-run)). |
+| `rig_controller` | `controller_node` (the lifecycle controller), the wave and trajectory maths, the IndraDrive actuator adapter, and `bridge_node` (see the note below). Also the Python tools: `play_dat`, `generate_waves`, `generate_oscillations` and `transfer_function` (the wavemaker's gain from a run and a probe record; [Transfer gain from a run](#transfer-gain-from-a-run)) and `probe_calibration` (a wave probe's slope from a catman record; [Calibrating a wave probe](#calibrating-a-wave-probe)). |
 | `wavemaker_bringup` | Launch file and per-wavemaker configuration (`config/wavemakers.yaml`). |
 | `oscillator_bringup` | Launch file and configuration of the oscillators (`config/oscillator.yaml`: `sloshing`, `vertical`); `oscillator:=` picks one. |
 | `rig_web` | Web page for running a wavemaker or the oscillator through the bridge (`rig` parameter; see [Web page](README.md#web-page)). |
@@ -232,10 +233,13 @@ yaml's table; it doesn't change the yaml. The design and its decisions are in th
 - The `.dat` and its run table, from `generate_waves`. Files made before 2026-11-13 have no
   `ramp_s` column and are refused: generate the file again from its test matrix and its
   `.txt`'s depth. The seeds are fixed, so the motion is the same.
-- A catman record of the whole file: an ASCII export (`.ASC`, read with its channel names and
-  `dt`), or a CSV with a time column in seconds and one column per channel. At least the wave
-  probe; best also the flap's draw wire (`WM_Position`), which splits the gain into the drive's
-  part and the water's part.
+- A catman record of the whole file: the `.BIN` as catman saves it (straight from the stick, no
+  export), its ASCII export (`.ASC`), or a CSV with a time column in seconds and one column per
+  channel. From the `.BIN` and the `.ASC` it reads the channel names and `dt`. A `.BIN` from
+  another catman version (not file version 5012), or with values stored as integers, is
+  refused: export that record to `.ASC`. So is a `.BIN` cut short (catman closed before it
+  finished writing). At least the wave probe; best also the flap's draw wire (`WM_Position`),
+  which splits the gain into the drive's part and the water's part.
 - Still water before the first run, the probe's distance from the flap, the measured water
   depth, and the draw wire's height above the tank floor.
 - **WP1's scaling checked in catman** before the session: the channel must use the sensor
@@ -243,7 +247,7 @@ yaml's table; it doesn't change the yaml. The design and its decisions are in th
 
 ```bash
 ros2 run rig_controller transfer_function item38.dat ladertanken --run 3 \
-    --record item38.ASC --probe WP1 --probe-distance-m 3.0 \
+    --record item38.bin --probe WP1 --probe-distance-m 3.0 \
     --stroke WM_Position --stroke-scale -1.342 --stroke-height-m 1.375 \
     --depth-m 0.98 -o item38_run3_tf --plot
 ```
@@ -266,6 +270,12 @@ a second over a 17-minute session). So it:
    (at least 180 s of them; otherwise the drift is *not measured* and taken as 0), and reads the
    analysed run at the record times this gives.
 
+A probe CSV from `probe_bag_to_csv --played` (time column `file_time_s`,
+[wave_probe/README.md](wave_probe/README.md)) is already on the file's time: there is no anchor,
+the walk starts at file time 0, and `offset`, `runs` and `--offset-s` are in file time (about the
+drive's lag, 0.1–0.2 s, when on time). If the walk leaves its window there, the RPi4's clock is
+off the RPi5's: compare `chronyc tracking` on both.
+
 It prints a row per period of the yaml's gain table, with the measured gain, its ±, the
 coherence and the table's value (and with the draw wire also the drive's and the water's part),
 then a summary: where the run is, the window, the averages and the checks. It writes:
@@ -278,12 +288,12 @@ then a summary: where the run is, the window, the averages and the checks. It wr
 | Option | Use |
 |---|---|
 | `--run N` | The run, as numbered in the run table (required) |
-| `--record`, `--probe` | The record (`.ASC` or `.csv`) and the probe's channel name (required) |
+| `--record`, `--probe` | The record (`.BIN`, `.ASC` or `.csv`) and the probe's channel name (required) |
 | `--probe-distance-m` | The probe's distance from the flap (required) |
 | `--depth-m` | The measured depth (required: no default from the yaml) |
 | `--probe-scale`, `--stroke-scale` | To metres: `0.001` for a channel in mm; negative flips the sign |
 | `--stroke`, `--stroke-height-m` | The draw wire's channel and its height above the floor (together) |
-| `--offset-s` | This run's start in the record less its start in the file, in seconds (the `offset` line), when the anchor or the walk can't find it. Skips both; the drift then comes from this run's own pieces |
+| `--offset-s` | This run's start in the record less its start in the file, in seconds (the `offset` line), when the anchor or the walk can't find it. Skips both; the drift then comes from this run's own pieces. On a `file_time_s` probe CSV: how late the run started on the file |
 | `--drift-ppm` | catman's clock against the Pi's, when it can't be fitted; `0` with `--offset-s` is one offset for the run |
 | `--segment-s 40` | Welch segment length; longer resolves finer, with a larger ± |
 | `--smooth-hz 0.05` | Average over the beach reflection's ripple; `0` for the raw gain |
@@ -339,6 +349,54 @@ then a summary: where the run is, the window, the averages and the checks. It wr
   (TODO 43).
 - A run whose start moved more than 0.4 periods from the run before (a goal started very late)
   is refused, naming the run: give `--offset-s` for it.
+- On a `file_time_s` probe CSV, a clock error between the two Pis is refused only when it puts
+  the first run's lag between two of its wave crests. Otherwise the walk locks a whole period
+  off, and only the `late` warning shows it (a regular file of one period: nothing does).
+
+### Calibrating a wave probe
+
+`probe_calibration` (`rig_controller/src/probe_calibration.py`) fits a wave probe's static
+calibration from a catman record of it held still at known heights. It finds the still steps by
+itself, so nothing is marked during the recording.
+
+Calibrate around the height the probe measures at. Start with the tip at its shallowest, 3 cm
+above the hole it measures at, and lower it one hole (1 cm) at a time to 3 cm below. Then raise
+it back to the middle hole and leave it there: catman zeroes there. Hold each hole about 10 s.
+Record the channel in V for catman's slope in m/V. A channel already in m gives a factor
+instead: catman's new slope = old × factor.
+
+```bash
+ros2 run rig_controller probe_calibration wp1_cal.bin --heights-cm 0,1,2,3,4,5,6,3
+```
+
+The heights are in the order they were held, in cm from the first hole, positive per cm lowered
+(lowering the probe is the water rising on it). Where still water is doesn't matter: adding a
+constant to every height changes nothing below. A list that starts with a minus needs `=`:
+`--heights-cm=-3,-2,...`.
+
+| Option | Use |
+|---|---|
+| `--heights-cm` | The heights, comma-separated (required) |
+| `--channel WP1` | The probe's channel |
+
+**Reading the output:**
+
+- **The table**: each step's height, start in the record, mean reading and residual from the
+  straight line.
+- **`slope`**: the straight line over all the steps, as catman takes it. Over a range
+  symmetric about the middle hole it is the slope at that hole, even on a curved probe.
+- **`residual`**: the largest. Above a few tenths of a mm, the probe is curved or a step is
+  wrong.
+- **`curvature`** (5 steps or more): the slope at the lowest and the highest height, from a
+  quadratic. WP1 rose 6 % over 13 cm on 2026-12-04, so a slope taken at another height is off
+  by up to a few %.
+- **`drift`**: for a height held twice (the middle hole), how far the reading moved from the
+  first time to the last, in mm.
+
+**Still steps:** a stretch of at least 3 s where the channel's spread over 1 s is below 20× its
+quiet spread (the record's 5th percentile); 0.5 s is dropped at each end. If the number of steps
+differs from the heights given, the tool lists the steps it found (start, length, reading) and
+stops with exit 1: a hole held too briefly, or the probe touched mid-step.
 
 ## Interfaces
 
@@ -519,10 +577,24 @@ at several times it. The register layout in the tool matches ladertanken.
 
 ## Tests
 
+**Before every push** the Python tests of `rig_controller`, `rig_web` and `wave_probe` run by
+themselves (`.githooks/pre-push`, about 1 min; a failure stops the push). Enable the hook once
+per clone:
+
+```bash
+cd ~/ros_ws/src/hydrolab_rigs
+git config core.hooksPath .githooks
+```
+
+`git push --no-verify` skips it once. The hook always sources `~/ros_ws/install/setup.bash`,
+so the workspace must be built.
+
+**Everything** (gtests, Python tests and linters), before a rig session:
+
 ```bash
 cd ~/ros_ws
-colcon build --packages-select mgate5101_driver rig_controller
-colcon test --packages-select mgate5101_driver rig_controller
+colcon build --packages-select mgate5101_driver rig_controller rig_web wave_probe
+colcon test --packages-select mgate5101_driver rig_controller rig_web wave_probe
 colcon test-result --verbose
 ```
 

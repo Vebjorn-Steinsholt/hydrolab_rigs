@@ -17,11 +17,13 @@ import shlex
 import sys
 
 # One group, alphabetical (ament_flake8's import order treats the local modules as third party).
+from catman_bin import read_catman_bin
 import generate_waves as gw
-import motion_files
 import numpy as np
 import play_dat
+import rig_limits
 from scipy import ndimage, signal
+
 
 COHERENCE_MIN = 0.8      # bins below are dropped
 STILL_S = 10.0           # probe checked over this long before the run
@@ -34,8 +36,11 @@ SEARCH_TP = 0.4          # each piece is searched within +/- this many periods o
 DRIFT_MIN_S = 180.0      # fit the clock drift only from at least this much of long runs
 DRIFT_MAX_PPM = 1000.0   # refuse a drift above this
 DRIFT_RES_MAX_S = 0.01   # warn when the pieces scatter more than this about the fit
+LATE_EARLY_S = 0.03      # warn when a run starts more than this before the first run's lag
+LATE_MAX_S = 0.2         # or more than this after it (healthy: 0-50 ms, 2026-11-17, 12-01)
 F_TOP_FP = 1.5           # irregular: trust up to this x fp; second-order waves sit at 2 fp
 ENVELOPE_SMOOTH_TP = 3   # smooth the envelope over this many wave periods
+FILE_TIME_COLUMN = 'file_time_s'   # probe_bag_to_csv --played: the record's time is the file's
 
 
 # ---------------------------------------------------------------- inputs
@@ -58,12 +63,17 @@ def read_command(dat_path: str, run: int) -> tuple[np.ndarray, float, list[dict]
     return x_file, dt, table, row
 
 
-def read_record(path: str) -> tuple[float, dict[str, np.ndarray]]:
+def read_record(path: str) -> tuple[float, dict[str, np.ndarray], float | None]:
     """
-    Return the sample interval [s] and {channel name: values} of a record.
+    Return the sample interval [s], {channel name: values} and the first row's file time.
 
-    catman's ASCII export (first line HBM_CATMAN_DATAFILE...) or a CSV with time [s] first.
+    catman's binary file (.BIN), its ASCII export (first line HBM_CATMAN_DATAFILE...) or a CSV
+    with time [s] first.
+    The file time is the CSV's first time when its time column is FILE_TIME_COLUMN
+    (probe_bag_to_csv --played), else None: the record keeps its own time.
     """
+    if path.lower().endswith('.bin'):
+        return (*read_catman_bin(path), None)
     with open(path, newline='', encoding='cp1252') as f:
         lines = f.read().splitlines()
     if lines and lines[0].startswith('HBM_CATMAN_DATAFILE'):
@@ -71,7 +81,8 @@ def read_record(path: str) -> tuple[float, dict[str, np.ndarray]]:
     return read_csv(path, lines)
 
 
-def read_catman_ascii(path: str, lines: list[str]) -> tuple[float, dict[str, np.ndarray]]:
+def read_catman_ascii(path: str, lines: list[str]
+                      ) -> tuple[float, dict[str, np.ndarray], None]:
     """
     Return dt [s] and {name: values} from catman's ASCII export.
 
@@ -96,11 +107,16 @@ def read_catman_ascii(path: str, lines: list[str]) -> tuple[float, dict[str, np.
     dt = float(match.group(1).replace(',', '.')) * (0.001 if match.group(2) == 'ms' else 1.0)
     values = np.array([[float(v.replace(',', '.')) for v in line.split(sep) if v.strip()]
                        for line in lines[i_data:] if line.strip()])
-    return dt, {n: values[:, i] for i, n in enumerate(names) if not n.lower().startswith('time')}
+    return (dt, {n: values[:, i] for i, n in enumerate(names) if not n.lower().startswith('time')},
+            None)
 
 
-def read_csv(path: str, lines: list[str]) -> tuple[float, dict[str, np.ndarray]]:
-    """Return dt [s] and {name: values} from a CSV, time [s] first. Refuse a non-uniform time."""
+def read_csv(path: str, lines: list[str]) -> tuple[float, dict[str, np.ndarray], float | None]:
+    """
+    Return dt [s], {name: values} and the first time if it is the file's, from a CSV.
+
+    Time [s] first. Refuse a non-uniform time.
+    """
     rows = list(csv.reader(lines))
     names = rows[0]
     values = np.array([[float(v) for v in r] for r in rows[1:] if r])
@@ -108,7 +124,9 @@ def read_csv(path: str, lines: list[str]) -> tuple[float, dict[str, np.ndarray]]
     step = np.diff(t)
     if len(t) < 2 or step.min() <= 0 or np.abs(step - step.mean()).max() > 1e-3 * step.mean():
         raise ValueError(f'{path}: the time column ({names[0]}) is not uniform')
-    return float(step.mean()), {name: values[:, i] for i, name in enumerate(names) if i > 0}
+    first_file_time_s = float(t[0]) if names[0] == FILE_TIME_COLUMN else None
+    return (float(step.mean()), {name: values[:, i] for i, name in enumerate(names) if i > 0},
+            first_file_time_s)
 
 
 def record_channel(channels: dict, name: str, scale: float, decimation: int) -> np.ndarray:
@@ -291,8 +309,41 @@ def walk(x_file, y_all, dt, rows, start_s) -> list[tuple[int, float, float, floa
     return out
 
 
+def late_by_run(timeline: Timeline, eps: float, table) -> dict[int, float]:
+    """Return each walked run's start after the first's [s], drift removed: play_dat's lateness."""
+    start_s = {int(r['run']): float(r['start_s']) for r in table}
+    runs = sorted(timeline.a)
+    first = runs[0]
+    return {k: timeline.a[k] - timeline.a[first] - eps * (start_s[k] - start_s[first])
+            for k in runs}
+
+
+def late_warning(late_s: dict[int, float], table) -> str | None:
+    """
+    Return a warning when a run's lateness is outside -LATE_EARLY_S..LATE_MAX_S, else None.
+
+    A goal can't start before the file says, and play_dat's goals start 0-50 ms late. Outside
+    that, a goal started late, or the first run did: then the walk, which searches each run
+    within SEARCH_TP periods of the last, locks every later regular run a whole period off
+    (2026-12-01 check4: 0 -80 40 259 481 903 1126 ms). The gains survive that, `late` and the
+    phases don't.
+    """
+    odd = {k:  v for k, v in late_s.items() if not -LATE_EARLY_S <= v <= LATE_MAX_S}
+    if not odd:
+        return None
+    runs = ', '.join(f'{k} ({v * 1000:+.0f} ms)' for k, v in odd.items())
+    regular_only = all(r['kind'] == 'regular' for r in table if r['end_s'])
+    return (f"warning: run{'s' if len(odd) > 1 else ''} {runs} after the first run's start, "
+            f'outside {-LATE_EARLY_S * 1000:.0f}..{LATE_MAX_S * 1000:.0f} ms. A goal started '
+            'late, or the first run did and the walk locked the later runs a whole period off'
+            + (' (every run is regular, so nothing tells a period apart)' if regular_only
+               else '')
+            + '. The gains hold; for late and the phases, check the starts in the record and '
+            'give --offset-s and --drift-ppm')
+
+
 def fit_timeline(rows) -> Timeline:
-    """lag = a_k + eps * (t - start_k): one intercept per run, one slope (decision 4)."""
+    """Fit lag = a_k + eps * (t - start_k): one intercept per run, one slope (decision 4)."""
     runs = sorted({k for k, _, _, _ in rows})
     count = {k: sum(1 for kk, _, _, _ in rows if kk == k) for k in runs}
     long_s = sum(n_s for k, _, _, n_s in rows if count[k] >= 2)
@@ -498,7 +549,7 @@ def write_record(path, argv, info) -> None:
         f'generated    {datetime.now().astimezone().isoformat(timespec="seconds")}',
         f'command      transfer_function {shlex.join(argv)}',
         f'folder       {os.getcwd()}',
-        f'commit       {motion_files.source_commit()}',
+        f'commit       {rig_limits.source_commit()}',
         *info,
     ]
     with open(path, 'w') as f:
@@ -564,7 +615,7 @@ def analyse(args, argv, config) -> None:
     x = x_file[round(float(row['start_s']) / dt):round(float(row['end_s']) / dt)]
 
     # 3. record
-    record_dt, channels = read_record(args.record)
+    record_dt, channels, record_file_time_s = read_record(args.record)
     ratio = dt / record_dt
     q = round(ratio)
     if q < 1 or abs(ratio - q) > 1e-3:
@@ -580,9 +631,10 @@ def analyse(args, argv, config) -> None:
     y_walk = s_all if s_all is not None else lag_90(eta_travel)    # the probe: decision 6
     rests = [float(b['start_s']) - float(a['end_s']) for a, b in zip(table, table[1:])]
     min_sep = round(min(rests, default=10 * run_period(first)) / dt)
+    shift_s = record_file_time_s or 0.0  # record seconds + shift_s = file time (TODO 68)
     walked: Timeline | None = None
     if args.offset_s is not None:
-        a_k, how = args.offset_s, '--offset-s'
+        a_k, how = args.offset_s - shift_s, '--offset-s'
         own = None
         if args.drift_ppm is None:                  # the drift from this run's own pieces
             try:
@@ -593,22 +645,34 @@ def analyse(args, argv, config) -> None:
                       'taking 0')
         eps_fit = own
     else:
-        if s_all is not None:
+        if record_file_time_s is not None:  # the record is on the file's time: no search
+            anchor_s = -record_file_time_s
+            how = f"from the record's {FILE_TIME_COLUMN} (play_dat's file t0)"
+
+        elif s_all is not None:
             anchor_s, quality = anchor_from_stroke(x_file, s_all, dt, first, min_sep)
             how = 'from the stroke'
         else:
             anchor_s, quality = anchor_from_envelopes(x_file, eta_travel, dt, first,
                                                       run_period(first), min_sep)
             how = 'from the envelopes'
-        how += (f"; anchor the only match, run {first['run']}" if np.isinf(quality)
-                else f"; anchor {quality:.1f}x the next, run {first['run']}")
-        if quality < MATCH_MIN:
-            raise ValueError(f'anchor {anchor_s:.1f} s ({how}): an unclear match, below '
-                             f'{MATCH_MIN}x; give --offset-s')
-        pieces_walked = walk(x_file, y_walk, dt, played, anchor_s)
+        if record_file_time_s is None:
+            how += (f"; anchor the only match, run {first['run']}" if np.isinf(quality)
+                    else f"; anchor {quality:.1f}x the next, run {first['run']}")
+            if quality < MATCH_MIN:
+                raise ValueError(f'anchor {anchor_s:.1f} s ({how}): an unclear match, below '
+                                 f'{MATCH_MIN}x; give --offset-s')
+        try:
+            pieces_walked = walk(x_file, y_walk, dt, played, anchor_s)
+        except ValueError as error:
+            if record_file_time_s is None:
+                raise
+            raise ValueError(f"{error}. The record is on the file's time, so the RPi4's clock "
+                             "is probably off the RPi5's: compare `chronyc tracking` on both"
+                             ) from error
         if not any(k == args.run for k, _, _, _ in pieces_walked):
             raise ValueError(f'run {args.run} is not inside the record (it stops at '
-                             f'{len(eta_all) * dt:.1f} s)')
+                             f'{len(eta_all) * dt + shift_s:.1f} s)')
         walked = fit_timeline(pieces_walked)
         a_k = walked.a[args.run]
         eps_fit = walked
@@ -624,6 +688,10 @@ def analyse(args, argv, config) -> None:
                   'drift fit; something moved the timeline inside a run')
     else:
         eps, drift = 0.0, f'not measured (less than {DRIFT_MIN_S:.0f} s in runs of 2+ pieces)'
+    late_s = late_by_run(walked, eps, table) if walked is not None else {}
+    warning = late_warning(late_s, table)
+    if warning:
+        print(warning)
 
     # 5. window, read on the file's time base
     start_s = float(row['start_s'])
@@ -696,15 +764,15 @@ def analyse(args, argv, config) -> None:
         info.append(f'stroke       {args.stroke} x {args.stroke_scale}, sensor at '
                     f'{args.stroke_height_m} m')
     info += [
-        f"offset       {a_k:.3f} s at the run's start ({how})",
+        f"offset       {a_k + shift_s:.3f} s at the run's start ({how})",
     ]
     if walked is not None:
         runs = sorted(walked.a)
-        a0, s0 = walked.a[runs[0]], {int(r['run']): float(r['start_s']) for r in table}
         info += [
-            'runs         at each start [s]: ' + ' '.join(f'{walked.a[k]:.3f}' for k in runs),
+            'runs         at each start [s]: ' + ' '.join(f'{walked.a[k] + shift_s:.3f}'
+                                                          for k in runs),
             'late         goal start after the file, drift removed [ms]: ' + ' '.join(
-                f'{(walked.a[k] - a0 - eps * (s0[k] - s0[runs[0]])) * 1000:.0f}' for k in runs),
+                f'{late_s[k] * 1000:.0f}' for k in runs),
         ]
     info += [
         f'drift        {drift}',
@@ -739,7 +807,9 @@ def main(argv=None):
     parser.add_argument('--depth-m', type=float, required=True, help='measured; no yaml default')
     parser.add_argument('--config', help='another wavemakers.yaml')
     parser.add_argument('--offset-s', type=float,
-                        help="this run's start in the record less its file time; skips the walk")
+                        help="this run's start in the record less its file time (on a "
+                             'file_time_s record: how late it started on the file); '
+                             'skips the walk')
     parser.add_argument('--drift-ppm', type=float,
                         help="catman's clock against the Pi's; skips its fit (0: none)")
     parser.add_argument('--segment-s', type=float, default=40.0)

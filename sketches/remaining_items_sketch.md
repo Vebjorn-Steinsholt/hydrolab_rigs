@@ -1,13 +1,14 @@
 # Sketch: the open TODO items that had no sketch
 
-What to code (or decide) for each open item in [TODO.md](TODO.md) that had no design yet, and
+What to code (or decide) for each open item in [TODO.md](../TODO.md) that had no design yet, and
 why. Items 29, 30, 31, 32 and 36 are in [controller_fixes_sketch.md](controller_fixes_sketch.md),
 54 in [oscillator_centre_sketch.md](oscillator_centre_sketch.md), and the long-term part of 43 in
 [gain_estimation_sketch.md](gain_estimation_sketch.md).
 
-**Status (2026-11-18): not started**, except 57 (code and tests done 2026-11-18). Checked
-against `master` at `9ac7b46`. Each change names the function or block it goes in (item 62), and
-line numbers are hints only.
+**Status (2026-12-07):** open: 19, 49, 52, 60, 61, 65, and 58's later part (CI). 56, 55 and 45
+are coded on `controller_fixes` (`969955b`), with their tests; their rig check is TODO B1's.
+**Next:** 61, after `controller_fixes` is merged. 61, 60 and 52 have no code blocks yet. The done items' sections (57–59, 62–64, 66, 67) are in
+`git show 80f4ed1:remaining_items_sketch.md`.
 
 **No sketch, on purpose:**
 
@@ -21,100 +22,15 @@ line numbers are hints only.
 
 ## Order
 
-1. **59, 58** before the next rig session. They tell you which code ran, and keep a broken
-   commit from reaching the Pi.
-2. **56** together with 36 (controller_fixes_sketch section 1). Both touch the soft stop
-   subscription, and 56 reuses 36's log capture.
-3. **55, 45** together. Both are about reading a drive fault from the journal.
-4. **61** after 29, 30, 31, 32, 36 and 56 are merged, so the move doesn't conflict with them.
-5. The rest when convenient.
+1. **61** after `controller_fixes` is merged, so the move doesn't conflict with it.
+2. The rest when convenient.
 
-## 59. Record which code played each run
+## 58, later: CI
 
-**Problem.** `play_dat` writes nothing to disk, and the controller doesn't log its version. On
-2026-11-17 the late starts came from one version of `play_dat`, but no record of the session
-says which version was on the Pi.
-
-**Decisions.**
-1. `play_dat` writes a record next to the motion file:
-   `<file stem>_played_<YYYYmmdd-HHMMSS>.txt`. It is a new file each time, so a replay doesn't
-   overwrite the first record.
-2. The record holds the commit, the command, the namespace and limits used, and one line per
-   goal: run index, kind, the wall time the goal was sent (`time.time()`, ISO with ms), and the
-   result. The send times are what the timeline in `transfer_function` (88363ba) estimates, so
-   they can be compared with them later.
-3. **`-dirty` warns, it doesn't refuse.** A Pi with a local edit can still be needed in a
-   session. The warning goes on the first line of the record and of the terminal output.
-4. `run.sh` logs the commit to the journal before `exec`. Then the controller's version is in
-   the journal as well.
-
-**Changes.**
-- `rig_controller/src/play_dat.py`:
-  - In `main()`, after `print_table()` and not for `--dry-run`: open the record and write the
-    header. Use `motion_files.write_record`'s format (`generated`, `command`, `folder`,
-    `commit`), so `transfer_function` and `play_dat` records read the same way. Either reuse
-    `source_commit()` from `motion_files`, or move it to `rig_limits.py`, which `play_dat`
-    already imports, if importing `motion_files` (numpy, scipy) slows the start.
-  - In `play()`, append one line per goal when it is sent and when its result arrives. Flush
-    after each line, so a Ctrl-C keeps what was played.
-- `rpi/run.sh`, before `exec`:
-
-  ```bash
-  echo "hydrolab_rigs $(git -C "$HOME/ros_ws/src/hydrolab_rigs" describe --always --dirty --exclude='*' 2>/dev/null || echo unknown)"
-  ```
-
-  It only logs; nothing fails if git is missing.
-
-**Tests** (`test_play_dat.py`). With the fake controller:
-- A play writes the record with `commit` and one line per goal.
-- `--dry-run` writes nothing.
-- Two plays give two records.
-- A Ctrl-C after the first goal leaves a record with that goal in it.
-
-**Docs.** README *Check and play*: where the record is and what it holds. rpi/README
-*Troubleshooting*: `journalctl -u wavemaker@ladertanken | grep hydrolab_rigs` shows the version
-that ran.
-
-## 58. Run all tests automatically
-
-**Problem.** `colcon test` runs the gtests but not the Python tests. Those run only by hand, and
-the Pis deploy `master` with `git pull`.
-
-**Decisions.**
-1. **A pre-push hook first, CI second.** The hook works today on the lab PC, which has the
-   workspace sourced. CI needs a ROS image and `rosdep`, so it is more work for the same check.
-2. The hook runs only the Python tests, about a minute. `colcon test` stays a manual step before
-   a rig session, because it needs a build first.
-3. The Python tests are also registered in CMake, so `colcon test` runs everything when you do
-   run it.
-
-**Changes.**
-- `rig_controller/CMakeLists.txt` and `rig_web/CMakeLists.txt`, inside `if(BUILD_TESTING)`:
-
-  ```cmake
-  find_package(ament_cmake_pytest REQUIRED)
-  ament_add_pytest_test(python_tests test TIMEOUT 600
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-  ```
-
-  Plus `<test_depend>ament_cmake_pytest</test_depend>` in both `package.xml`. The tests load
-  the scripts from `src/` and `scripts/` by path (as `test_play_dat.py` does), so they test the
-  source tree, which is what the hook needs too.
-- `.githooks/pre-push` (new, executable):
-
-  ```bash
-  #!/usr/bin/env bash
-  set -e
-  cd "$(git rev-parse --show-toplevel)"
-  python3 -m pytest -q rig_controller/test rig_web/test
-  ```
-
-  Enable it once per clone with `git config core.hooksPath .githooks`. Put that line in README
-  *Tests* (LAB_PERSONNEL.md *Tests*). `git push --no-verify` skips it when needed.
-- **Later, CI:** `.github/workflows/test.yml` on `ros:jazzy-ros-base`, running
-  `rosdep install --from-paths . -y`, `colcon build`, then `colcon test` and
-  `colcon test-result --verbose`. Do this only if the hook isn't enough, for example once
-  someone else pushes too.
+58 itself is done (the pre-push hook). Later: `.github/workflows/test.yml` on
+`ros:jazzy-ros-base`, running `rosdep install --from-paths . -y`, `colcon build`, then
+`colcon test` and `colcon test-result --verbose`. Do this only if the hook isn't enough, for
+example once someone else pushes too.
 
 ## 56. Log when soft stop messages resume
 
@@ -140,7 +56,7 @@ if (previous == 0) {
 }
 ```
 
-**Test** (`test_controller_node.cpp`, reusing 36's log capture). Publish at 50 ms, pause
+**Test** (`test_controller_node.cpp`, reusing `LogCapture` in `test_controller_node.cpp`). Publish at 50 ms, pause
 400 ms, then resume. Expect exactly one `resumed after` line, with a value between 400 and
 600 ms. With no pause, expect none.
 
@@ -182,7 +98,7 @@ releasing the drive depend on the manager. The burst then stays, but it is annou
   → search for `Driver fault:` first; the rest follows from it", with the F2026 example.
 
 **Test.** Extend `DriverFaultReleasesResourcesAndAllowsReconfigure`: the follow-up line is
-logged once, after `Driver fault:`. It uses 36's log capture.
+logged once, after `Driver fault:`. It uses `LogCapture` in `test_controller_node.cpp`.
 
 ## 49. The page's heartbeat margin
 
@@ -211,7 +127,8 @@ IndraWorks:
   vertical oscillator (TODO 51, COMMISSIONING.md *The oscillator drive*).
 
 Then delete the stale `min_position_m`/`max_position_m` keys. Check with
-`play_dat <file> <rig> --dry-run` that the printed limits are plausible, before any move. Do *Rig-agnostic configuration* (Planned features) first, so the
+`play_dat <file> <rig> --dry-run` that the printed limits are plausible, before any move. Do the rig-agnostic configuration
+([rig_agnostic_config_sketch.md](rig_agnostic_config_sketch.md)) first, so the
 two rigs don't each copy a launch file.
 
 ## 61. Split `controller_node.cpp`
@@ -286,30 +203,9 @@ Also `drivers/mgate5101_driver/CMakeLists.txt`: the `install` line.
 - A step outside the limits is refused before `enabling...`.
 - `--step 50 --min -60 --max 60` on the vertical oscillator moves 50 mm and back.
 
-## 62–65. Housekeeping
+## 65. Lint the Python
 
-- **62. Sketches name functions.** No code. Say it in the TODO intro: "Sketches name the
-  function or block each change goes in; line numbers are hints with their commit." This
-  sketch follows it.
-- **63. Docs entry point.** In README *Contents*, a table with one line per doc and who it's
-  for:
-  - README: users;
-  - STARTUP: before each session;
-  - COMMISSIONING: rig history and checks;
-  - LAB_PERSONNEL: configuration and internals;
-  - OSCILLATOR: the sloshing rig;
-  - rpi/README and windows/README: the computers;
-  - TODO and `*_sketch.md`: open work.
-
-  Moving the sketches to `docs/sketches/` is optional. Their links from TODO.md and git
-  history (`git show <commit>:<path>`) would need the new path.
-- **64. Leftovers.**
-  - `rmdir carriage_bringup/launch carriage_bringup` (untracked, empty).
-  - Add `.pytest_cache/` to `.gitignore`.
-  - Drop the `.gitignore` entries `OPPSTART.md` and `drivers/mgate5101_driver/compile_commands.json`
-    (neither file exists).
-- **65. Lint the Python.**
-  - `ruff check rig_controller/src rig_controller/test rig_web` with a `ruff.toml`:
-    line length 100, the style the files already use, and rules `E,F,W,I,B`.
-  - Fix or silence the first run's findings in one commit, then add it to the pre-push hook (58).
-  - `mypy` is not worth it yet: only some functions are typed.
+- `ruff check rig_controller/src rig_controller/test rig_web` with a `ruff.toml`:
+  line length 100, the style the files already use, and rules `E,F,W,I,B`.
+- Fix or silence the first run's findings in one commit, then add it to the pre-push hook (58).
+- `mypy` is not worth it yet: only some functions are typed.

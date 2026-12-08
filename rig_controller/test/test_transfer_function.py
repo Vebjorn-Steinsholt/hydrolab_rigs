@@ -101,7 +101,8 @@ def late_samples(table, dt, late_s):
 
 
 def write_record(path, x_file, dt, wm, *, stroke_sign=1.0, reflection=None, seed=0,
-                 cut_end_s=0.0, stop_s=None, clock_ppm=0.0, late_s=0.0, table=None):
+                 cut_end_s=0.0, stop_s=None, clock_ppm=0.0, late_s=0.0, table=None,
+                 first_late_s=0.0):
     """
     Write the catman CSV for the whole file: Time [s], WP1 [mm], Stroke [mm].
 
@@ -109,8 +110,16 @@ def write_record(path, x_file, dt, wm, *, stroke_sign=1.0, reflection=None, seed
     rounded to the file's samples). clock_ppm: catman's sample j is at Pi time
     j / RATE_HZ / (1 + clock_ppm * 1e-6). stop_s: the record stops at this file time
     (before the late starts and the drift); cut_end_s: this much before its end.
+    first_late_s: run 0 alone starts this much late, taken back from the rest after it, so the
+    later runs are on time (2026-12-01 check4, TODO 66).
     """
     rng = np.random.default_rng(seed)
+    if first_late_s:
+        first_start, second_start = (round(float(row['start_s']) / dt) for row in table[:2])
+        n_late = round(first_late_s / dt)
+        x_file = np.concatenate([x_file[:first_start], np.full(n_late, x_file[first_start]),
+                                 x_file[first_start:second_start - n_late],
+                                 x_file[second_start:]])
     if late_s:
         for i, n in reversed(late_samples(table, dt, late_s)):
             x_file = np.insert(x_file, i, np.full(n, x_file[i]))
@@ -166,7 +175,7 @@ def session(tmp_path_factory):
 
 
 def drifted(session, name, **kw):
-    """A record of the session's file with late goals and/or a drifting clock."""
+    """Write a record of the session's file with late goals and/or a drifting clock."""
     return write_record(session['dir'] / f'record_{name}.csv', session['x_file'], session['dt'],
                         session['wm'], table=session['table'], **kw)
 
@@ -225,7 +234,7 @@ def expected_shift(session, k, clock_ppm, late_s):
 
 
 def drive_delay(period_s):
-    """The stroke's lag on the command at this period: the delay and the lag's phase."""
+    """Return the stroke's lag on the command at this period: the delay and the lag's phase."""
     w = 2 * np.pi / period_s
     return DRIVE_DELAY_S + np.arctan(w * DRIVE_LAG_S) / w
 
@@ -596,3 +605,194 @@ def test_catman_ascii_without_dt_is_refused(capsys, session, tmp_path):
     code, _, err, _ = call(capsys, session, record=str(path))
     assert code == 1
     assert 'no "dt =" line' in err
+
+
+# ---------------------------------------------------------------- a late first run (67)
+
+CHECK4_LATE_S = {0: 0.0, 1: -0.080, 2: 0.040, 3: 0.259, 4: 0.481, 5: 0.903, 6: 1.126}
+CHECK3_LATE_S = {0: 0.0, 1: 0.022, 2: 0.002, 3: 0.022, 4: 0.002, 5: 0.023, 6: 0.023, 7: 0.004,
+                 8: 0.025}
+
+
+def run_table(kinds):
+    return [{'run': k, 'kind': kind, 'end_s': '10'} for k, kind in enumerate(kinds)]
+
+
+def test_late_warning_names_check4s_runs():
+    warning = tf.late_warning(CHECK4_LATE_S, run_table(['regular'] * 7))
+    assert warning is not None
+    assert 'runs 1 (-80 ms), 3 (+259 ms), 4 (+481 ms), 5 (+903 ms), 6 (+1126 ms)' in warning
+    assert 'every run is regular' in warning
+    assert '--offset-s and --drift-ppm' in warning
+
+
+def test_late_warning_quiet_on_check3():
+    assert tf.late_warning(CHECK3_LATE_S, run_table(['irregular'] + ['regular'] * 8)) is None
+
+
+def test_late_warning_with_an_irregular_run_leaves_out_the_regular_note():
+    warning = tf.late_warning({0: 0.0, 1: 0.5}, run_table(['irregular', 'regular']))
+    assert warning is not None and 'run 1 (+500 ms)' in warning
+    assert 'every run is regular' not in warning
+
+
+def test_late_first_run_locks_the_walk_a_period_off_and_warns(capsys, tmp_path):
+    """Run 0 starts 1.0 s late, the rest on time: each later run is found T - 1.0 s off."""
+    ses = make_session(tmp_path, [
+        {'kind': 'regular', 'period_s': 0.9, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60},
+        {'kind': 'regular', 'period_s': 1.3, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60},
+        {'kind': 'regular', 'period_s': 1.6, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60}])
+    ses['record'] = write_record(tmp_path / 'record.csv', ses['x_file'], ses['dt'], ses['wm'],
+                                 table=ses['table'], first_late_s=1.0)
+    code, out, err, _ = call(capsys, ses, run=1, name='first_late')
+    assert code == 0, err
+    late_ms = printed_late_ms(out)
+    # Each later run is locked a whole period off: the drive's lag by period moves it a
+    # little, so within 60 ms.
+    assert late_ms[1] == pytest.approx(1300 - 1000, abs=60)
+    assert late_ms[2] == pytest.approx(1600 - 1000, abs=60)
+    assert 'warning: runs 1 (' in out and 'every run is regular' in out
+
+
+def test_on_time_regular_runs_do_not_warn(capsys, tmp_path):
+    ses = make_session(tmp_path, [
+        {'kind': 'regular', 'period_s': 0.9, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60},
+        {'kind': 'regular', 'period_s': 1.3, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+         'pause_s': 60}])
+    ses['record'] = write_record(tmp_path / 'record.csv', ses['x_file'], ses['dt'], ses['wm'])
+    code, out, err, _ = call(capsys, ses, run=1, name='on_time')
+    assert code == 0, err
+    assert 'warning: run' not in out
+
+
+# ---------------------------------------------------------- a probe CSV on the file's time (68)
+
+CHECK5 = [    # 2026-12-03's check5.dat: run 1's waves come out about 2.6x run 0's, as on the rig
+    {'kind': 'regular', 'period_s': 0.6, 'steepness': '1/60', 'n_periods': 30, 'n_ramp': 3,
+     'pause_s': 60},
+    {'kind': 'regular', 'period_s': 1.0, 'steepness': '1/60', 'n_periods': 15, 'n_ramp': 3,
+     'pause_s': 60},
+]
+LEAD_S = 12.0      # the bag before file t0, as on 2026-12-03
+
+
+@pytest.fixture(scope='module')
+def check5(tmp_path_factory):
+    """check5's file and its catman-style record, from which the probe CSVs are cut."""
+    ses = make_session(tmp_path_factory.mktemp('check5'), CHECK5)
+    ses['record'] = write_record(ses['dir'] / 'record.csv', ses['x_file'], ses['dt'], ses['wm'])
+    return ses
+
+
+def write_probe_csv(session, name, time_column='file_time_s', shift_s=0.0):
+    """
+    Write the record's WP1 as probe_bag_to_csv --played does: m at the file's 50 Hz, file time.
+
+    From LEAD_S before file t0. shift_s: the times written are this much later than the truth
+    (the probe Pi's clock off the control Pi's).
+    """
+    rows = np.loadtxt(session['record'], delimiter=',', skiprows=1)
+    q = round(RATE_HZ * session['dt'])
+    t_file, eta_m = rows[::q, 0] - STILL_BEFORE_S, rows[::q, 1] / 1000
+    keep = t_file >= -LEAD_S - 1e-9
+    path = session['dir'] / name
+    np.savetxt(path, np.column_stack([t_file[keep] + shift_s, eta_m[keep]]), delimiter=',',
+               header=f'{time_column},eta_m', comments='', fmt='%.4f,%.6f')
+    return str(path)
+
+
+def call_probe(capsys, session, record, *extra, run=1, name='probe'):
+    """Run the tool on a probe CSV (eta_m in m, no stroke); as call()."""
+    argv, out = run_tool(session, *extra, run=run, record=record, stroke=False, name=name)
+    i = argv.index('--probe')
+    argv[i + 1:i + 4] = ['eta_m', '--probe-scale', '1']
+    code = tf.main(argv)
+    captured = capsys.readouterr()
+    cols = None
+    if code == 0:
+        with open(out + '.csv', newline='') as f:
+            rows = list(csv.reader(f))
+        cols = {n: np.array([float(r[i]) for r in rows[1:]]) for i, n in enumerate(rows[0])}
+    return code, captured.out, captured.err, cols
+
+
+@pytest.mark.parametrize('run, period_s', [(0, 0.6), (1, 1.0)])
+def test_file_time_record_needs_no_offset(capsys, check5, run, period_s):
+    """2026-12-03: both runs found with no --offset-s, at the drive's lag, in file time."""
+    record = write_probe_csv(check5, 'probe_file_time.csv')
+    code, out, err, _ = call_probe(capsys, check5, record, run=run, name=f'file_time_{run}')
+    assert code == 0, err
+    assert "from the record's file_time_s" in out
+    assert 'anchor' not in out                          # nothing searched
+    assert printed_offset(out) == pytest.approx(drive_delay(period_s), abs=0.02)
+    runs = printed_runs(out)
+    assert runs[0] == pytest.approx(drive_delay(0.6), abs=0.02)
+    assert runs[1] == pytest.approx(drive_delay(1.0), abs=0.02)
+    assert 'warning: run' not in out                    # no late warning
+    assert 'of record before the run' not in out        # the 12 s lead: stillness checked (69)
+
+
+def test_offset_given_on_a_file_time_record_is_in_file_time(capsys, check5):
+    """--offset-s on a file_time_s record is the run's lateness on the file, as printed."""
+    record = write_probe_csv(check5, 'probe_given.csv')
+    _, out_walk, _, walked = call_probe(capsys, check5, record, name='given_walk')
+    offset_s = printed_offset(out_walk)
+    code, out, err, given = call_probe(capsys, check5, record, '--offset-s', f'{offset_s:.3f}',
+                                       name='given')
+    assert code == 0, err
+    assert '--offset-s' in out
+    assert printed_offset(out) == pytest.approx(offset_s, abs=0.001)
+    assert given['gain'] == pytest.approx(walked['gain'], rel=1e-3)   # the same window
+    code, out, err, _ = call_probe(capsys, check5, record, '--offset-s', '0', name='given_0')
+    assert code == 0, err                               # 2026-12-03's workaround still runs
+    assert printed_offset(out) == pytest.approx(0.0, abs=0.001)
+
+
+def test_time_s_record_keeps_the_old_path(capsys, check5):
+    """The same CSV with time_s: searched as before, and refused as on the rig, without chronyc."""
+    record = write_probe_csv(check5, 'probe_time_s.csv', time_column='time_s')
+    code, _, err, _ = call_probe(capsys, check5, record, name='time_s')
+    assert code == 1
+    assert 'give --offset-s' in err
+    assert 'chronyc' not in err
+
+
+def test_clocks_apart_between_two_peaks_are_refused_and_named(capsys, check5):
+    """
+    The probe Pi 1.07 s off: run 0's lag lands between two of its peaks, outside +-0.4 T.
+
+    Not 1.0 s: that is a whole period of run 1 and within the window of run 0 a period off, so
+    the walk locks there; see the next test.
+    """
+    record = write_probe_csv(check5, 'probe_apart.csv', shift_s=-1.07)
+    code, _, err, _ = call_probe(capsys, check5, record, name='apart')
+    assert code == 1
+    assert 'left the +-0.4 T window' in err
+    assert 'chronyc tracking' in err
+
+
+def test_clocks_a_second_apart_show_only_as_late(capsys, check5):
+    """1.0 s off: run 0 locks a period off, run 1 a whole period off, so only `late` shows it."""
+    record = write_probe_csv(check5, 'probe_second.csv', shift_s=1.0)
+    code, out, err, _ = call_probe(capsys, check5, record, name='second')
+    assert code == 0, err
+    assert 'warning: run 1 (+' in out
+
+
+def test_read_csv_returns_the_file_time_only_for_file_time_s():
+    lines = ['file_time_s,eta_m', '-12.0,0.1', '-11.98,0.2', '-11.96,0.3']
+    dt, channels, first_s = tf.read_csv('probe.csv', lines)
+    assert dt == pytest.approx(0.02)
+    assert list(channels) == ['eta_m']
+    assert first_s == -12.0
+    for column in ('time_s', 'Time'):
+        assert tf.read_csv('r.csv', [f'{column},eta_m', '0,0.1', '0.02,0.2'])[2] is None
+
+
+def test_catman_ascii_has_no_file_time(session):
+    record = write_catman_ascii(session['dir'] / 'no_file_time.ASC', session['record'])
+    assert tf.read_record(record)[2] is None

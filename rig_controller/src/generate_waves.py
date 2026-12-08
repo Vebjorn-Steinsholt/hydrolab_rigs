@@ -23,7 +23,7 @@ import sys
 import motion_files
 from motion_files import (  # noqa: F401  re-exported: test_generate_waves uses gw.<name>
     apply_ramps, check_run, frequency_grid, G, jonswap, number, random_phases, SIGMA_1,
-    SIGMA_2, source_commit, synthesize, synthesize_direct, verify_with_play_dat,
+    SIGMA_2, synthesize, synthesize_direct, verify_with_play_dat,
     wave_amplitudes, write_motion)
 import numpy as np
 import rig_limits

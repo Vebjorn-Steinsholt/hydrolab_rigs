@@ -23,14 +23,15 @@ It is a template unit: the part after `@` is the wavemaker, which is also the Pi
 
 > **The service never starts at boot.** The unit has no `[Install]` section, so it cannot be
 > enabled: the drive is enabled as soon as `lab.launch.py` runs, and a power cut or reboot must
-> not do that by itself.
+> not do that by itself. (The probe Pi's `probe@` is the exception: it moves nothing; see
+> [The probe Pi](#the-probe-pi-rpi4).)
 
 ## Install (once per Pi)
 
 Before you start, as the wavemaker user:
 
 - The workspace is built (see *Build* in the top-level README), and the scripts in `rpi/` are
-  executable (`ls -l rpi/*.sh` shows `-rwxr-xr-x` for all four).
+  executable (`ls -l rpi/*.sh` shows `-rwxr-xr-x` for all five).
 - The user is in the `gpio` group (`id` lists `gpio`); the soft stop node needs it.
 - `python3-matplotlib` is installed (`sudo apt install python3-matplotlib`); `generate_waves` needs
   it for its plot.
@@ -187,6 +188,13 @@ run instead (`-o cat` keeps the lines short):
 
 ```bash
 journalctl -u wavemaker@ladertanken -u soft_stop@ladertanken -b --no-pager -o cat | grep -E "ERROR|WARN|died|exception|Soft stop"
+```
+
+**Which code ran:** `run.sh` logs the commit before the launch (`-dirty` when the Pi had local
+changes), and `play_dat` writes it in its record:
+
+```bash
+journalctl -u wavemaker@ladertanken --no-pager -o cat | grep hydrolab_rigs
 ```
 
 | Symptom | Cause |
@@ -361,3 +369,31 @@ topics. One press stopped both waves; with the wavemaker stopped the button stil
 oscillator; after the last rig `soft_stop@` was `inactive`; `systemctl stop soft_stop@...` stopped
 both. Every wavemaker start after a stop needed F2074 cleared in IndraWorks (TODO 48; fixed the
 same day with the MGate fault value `0x0002`). Step 7 waits for the sloshing rig (TODO 50, 2027).
+
+## The probe Pi (RPi4)
+
+The HC-SR04 wave probe ([wave_probe/README.md](../wave_probe/README.md); background in
+[wave_probe_sketch.md](../sketches/wave_probe_sketch.md)) runs on its own RPi4
+(Ubuntu Server 24.04, ROS 2 Jazzy, user `WP`, wired Ethernet), not on a rig Pi.
+
+| File | What |
+|---|---|
+| `probe@.service` | The probe's unit; the instance is the Pi's user. Enabled: it starts at boot and restarts on failure, since it moves nothing. |
+| `probe.sh` | `ExecStart` of `probe@`: `wave_probe_node` in `/wavemakers/$WAVEMAKER`, with `AIR_TEMP_C` if set. |
+| `99-wave-probe.rules` | `/dev/wave_probe` for the Arduino; install as its header says. |
+
+**Build:** the repo is cloned as on the rig Pis, but only the probe is built:
+`colcon build --packages-select wave_probe_interfaces wave_probe`.
+
+**`/etc/default/probe`:** `ROS_DOMAIN_ID` (the same as the RPi5's), `WAVEMAKER` (the rig the
+probe stands in), and optionally `AIR_TEMP_C` (set before the zero).
+
+**Install:** `sudo systemctl enable chrony-wait.service`, copy `probe@.service` to
+`/etc/systemd/system/`, `daemon-reload`, `sudo systemctl enable --now probe@WP`.
+
+**Clock:** chrony, following the RPi5. The RPi5 serves with `allow 192.168.1.0/24` and
+`local stratum 10` (it had `systemd-timesyncd`, which can't serve).
+
+**Logs and running by hand:** `journalctl -u probe@WP -f` shows the commit line, then the node.
+Stop the unit (`sudo systemctl stop probe@WP`) before running `wave_probe_node` by hand: two
+nodes can't share `/dev/wave_probe`.

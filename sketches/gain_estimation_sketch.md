@@ -3,12 +3,12 @@
 What to code so the wavemaker's transfer gain is estimated from all the runs it plays, not just
 from occasional calibrations, and why. This is a long-term plan. Stage 0 works with what exists
 today. Stage 1 needs a wave probe that publishes on a ROS topic:
-[ultrasonic_probe_sketch.md](ultrasonic_probe_sketch.md).
+[wave_probe_sketch.md](wave_probe_sketch.md).
 
-**Status (2026-11-18): not started.** None of the changes below are in the code. The run's
-`.txt` already records depth, kind and probe distance, as free text (change 1). Builds on
-`transfer_function` (done; its sketch: `git show c6bba03:transfer_function_sketch.md`) and on
-[TODO.md](TODO.md) item 43.
+**Status (2026-12-07):** not started. **Next:** Claude checks it against today's
+`transfer_function` (written 2026-11-18; TODO 68–70 changed `analyse` since), then *Changes*
+1–2 on branch `gain-model` (TODO 79). None of the changes below are in the code; the run's
+`.txt` already records depth, kind and probe distance, as free text (change 1).
 
 Line numbers are as of `master` on 2026-11-18 (`9ac7b46`).
 
@@ -172,14 +172,51 @@ print the same table.
    - **The command** comes from `<rig>_setpoint`, published at `controller_node.cpp:1344`. It is
      `std_msgs/Float64` with no stamp, so add a stamped `rig_interfaces/msg/Setpoint.msg`
      (header, setpoint, position) published next to it in the same loop.
+   - **The goal** comes from a new latched topic `<rig>_goal`, published by the controller,
+     since it is the only node that sees every goal, whoever sent it. Today no topic carries
+     the goal: the web page's `period` and `height` are unstamped `Float64`s and reach only the
+     bridge, and `play_dat` sends only `positions` and `sample_interval`
+     (`play_dat.py:338`), so a file's periods exist only in its run table.
+     - **`rig_interfaces/msg/Goal.msg` (new):** `std_msgs/Header header` (stamped when
+       `execute_goal` starts, `controller_node.cpp:1235`), `string kind` (`regular` or
+       `positions`), `float64 height`, `float64 period`, `float64 sample_interval`,
+       `uint32 n_positions`, `string source`.
+     - **`MoveRig.action` gains `string source`** in the goal, left empty by old clients.
+       `play_dat` fills it with the file and run (`check3.dat run 2`), and the bridge with
+       `web`. The controller copies it into `Goal.msg` unchanged.
+     - **Published once per goal,** next to the setpoint publishers
+       (`controller_node.cpp:596`), with QoS reliable, transient local and depth 1, so a node
+       started mid-goal still gets the goal that is running.
+     - **`probe_gain` takes ω** from `period` for a regular goal. For a `positions` goal it
+       reads the run table row named by `source`: `period_s` for a regular run inside a
+       file, `peak_period_s` and the band for an irregular one. A `positions` goal with an
+       empty `source` is logged and skipped.
+     - Considered and not chosen: reading the run table for file goals and the bridge's
+       `<rig>_state` text for web goals. That needs no controller change, but it is two
+       sources, and parsing a text string breaks when its wording changes.
    - **Regular goals:** the three-parameter sine fit at ω gives H. Use RLS, so a live value can
      be logged during the run. g = gain_used × H_meas / H_target.
+     - **Linear, at the commanded ω:** η ≈ a sin ωt + b cos ωt + c, solved by least squares
+       (`np.linalg.lstsq`, or RLS live); H = 2√(a² + b²). Not `scipy.optimize.curve_fit` with ω
+       free: that is non-linear, needs a start guess and can stop at a wrong minimum, and ω is
+       known anyway.
+     - **Dropouts are left out, not filled:** the fit takes only the finite samples at their
+       stamps, so no grid and no interpolation are needed. The FFT path can't do that.
+     - **Add 2ω and 3ω terms** (sin and cos each). H stays the ω term. The ratio
+       √(a₂² + b₂²) / √(a² + b²) is logged per goal as the run's nonlinearity, the amplitude
+       dependence that [drive_correction_sketch.md](drive_correction_sketch.md) names under
+       *Problem*.
+     - **The fit rms** in *Rejects* is the rms of the residual after all terms, over the
+       ω-term amplitude H/2. Above 5 %, the wave isn't a clean regular wave at the probe
+       (reflections, a cross mode, or the probe losing echoes).
    - **File goals (irregular):** at the end of the clean window, the node calls
      `transfer_function.frf` on the setpoint and η, resampled onto one time base.
 
-   **The probe** is the HC-SR04 on the RPi4, published as `sensor_msgs/Range` on
-   `/wavemakers/<pi>/probe_range` ([ultrasonic_probe_sketch.md](ultrasonic_probe_sketch.md)).
-   η = −(range − the mean over the still water before the goal) (its decision 7).
+   **The probe** is the HC-SR04 on the RPi4 ([wave_probe_sketch.md](wave_probe_sketch.md)).
+   Before each goal the node calls `/wavemakers/<pi>/zero_measurement` with `duration` =
+   `STILL_S`, then reads η from `/wavemakers/<pi>/surface_elevation` (the node's zero service,
+   in the code). A refused zero
+   (water not still, or too many dropouts) rejects the goal, as `check_still` does.
 
    **Clocks.** The probe's stamps come from the RPi4, kept to the RPi5 by chrony (the probe
    sketch's decision 6), and need not agree exactly. A constant offset only rotates
@@ -193,8 +230,8 @@ print the same table.
    moved to `motion_files.py` so a node doesn't import an analysis script.
 
    **Rejects** follow `transfer_function`: `check_still` before the goal, coherence below
-   `COHERENCE_MIN`, more than 10 % probe dropouts (`sensor_msgs/Range` outside min/max, or gaps
-   over 3 samples), and a fit rms above 5 % for regular goals.
+   `COHERENCE_MIN`, more than 10 % probe dropouts (`nan` on `surface_elevation`, or gaps over 3
+   samples), and a fit rms above 5 % for regular goals.
 
 4. **Stage 2: drive tracking live (no probe needed).** The same node fits setpoint → encoder
    position from the stamped `Setpoint.msg`. Both come from the same loop and the same clock, so
@@ -225,7 +262,7 @@ print the same table.
     same data.
   - The RLS with λ = 1 equals the batch fit.
   - A constant clock offset of 0.3 s leaves the irregular gain unchanged to 0.1 %.
-- README: a section *The gain model*. In [TODO.md](TODO.md), point at this sketch from
+- README: a section *The gain model*. In [TODO.md](../TODO.md), point at this sketch from
   *Planned features* (done 2026-11-14).
 
 ## Check on the data / rig
@@ -251,8 +288,8 @@ print the same table.
 
 ## Open
 
-- Whether the HC-SR04 passes the probe sketch's check 3 against WP1. If not, its fallback is
-  the probe amplifier's ±10 V output through an ADC.
+- The HC-SR04 passed its check against WP1 at 1.0–1.8 s (2026-12-01); below 1.0 s and above
+  1/40 it reads low (wave_probe_sketch.md, item 5): use WP1 there, or its fallback.
 - `beach_distance_m`: from the drawings, or from the 21 s arrival at 1.5 s.
 - Knot spacing and λ: start at 0.1 Hz and 0.97, and revisit after stage 0 on real data.
 - Whether the yaml table should later be generated from the model, as the model's values at the
@@ -271,5 +308,9 @@ print the same table.
   1/40 and 1/28) would be the first such data.
 - **Incident and reflected waves** separated with 2–3 probes (Goda–Suzuki or Mansard–Funke).
   This lifts the reflection window and gives longer, cleaner rows.
+- **The drive's absolute delay,** which the record can't give: `transfer_function --bag <bag>`
+  with `wavemaker_setpoint` and `wavemaker_position`, published in the same control cycle. Pair
+  them by message order, not receive time (`Float64`, no stamp; bags arrive in bursts). Or a
+  played trigger recorded in catman ([trigger_output_sketch.md](trigger_output_sketch.md)).
 - **Using the model to correct goals,** with a bounded factor between goals. The first version
   of this sketch had it. Only after the model has been trusted for a while.

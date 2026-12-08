@@ -11,7 +11,8 @@ default, or oscillator; the topics are named after the rig the same way):
     the real controller): blends from the held position to the first sample, interpolates
     linearly and succeeds at the last sample; a goal with both is rejected,
   - holds its position after a cancel, and serves return_to_upright (back to 0 in 1.5 s),
-  - optionally rejects every goal (--reject) or aborts a goal after N s (--abort-after),
+  - optionally rejects every goal (--reject), aborts a goal after N s (--abort-after), or
+    refuses every return_to_upright with BUSY (--refuse-upright),
   - declares its rig's yaml block as parameters when the namespace is /<prefix>/<name>, so
     play_dat's cross-check finds the limits; -p changes one, to see the warning.
 
@@ -62,9 +63,10 @@ def quintic(u):
 
 class FakeController(Node):
 
-    def __init__(self, reject, abort_after, rig='wavemaker'):
+    def __init__(self, reject, abort_after, rig='wavemaker', refuse_upright=False):
         super().__init__('controller')
         self._reject = reject
+        self._refuse_upright = refuse_upright
         self._abort_after = abort_after
         self._busy = False
         self._position = 0.0     # last setpoint, held after a stop
@@ -158,6 +160,12 @@ class FakeController(Node):
         self._measured_pub.publish(Float64(data=measured))
 
     def _return_to_upright(self, request, response):
+        if self._refuse_upright:
+            self.get_logger().warn(
+                f'Refusing return_to_upright (--refuse-upright, requester {request.requester!r})')
+            response.status = ReturnToUpright.Response.BUSY
+            response.message = 'Refused (--refuse-upright)'
+            return response
         with self._lock:
             if self._busy:
                 response.status = ReturnToUpright.Response.BUSY
@@ -275,12 +283,15 @@ def main():
         '--abort-after', type=float, default=None, metavar='SECONDS',
         help='abort each goal after this many seconds (simulates a fault)')
     parser.add_argument(
+        '--refuse-upright', action='store_true',
+        help='answer every return_to_upright with BUSY (play_dat must stop before its goals)')
+    parser.add_argument(
         '--rig', choices=['wavemaker', 'oscillator'], default='wavemaker',
         help='names the action and topics (move_<rig>, <rig>_setpoint, <rig>_position)')
     args = parser.parse_args(remove_ros_args(sys.argv)[1:])
 
     rclpy.init(args=sys.argv)
-    node = FakeController(args.reject, args.abort_after, args.rig)
+    node = FakeController(args.reject, args.abort_after, args.rig, args.refuse_upright)
     executor = MultiThreadedExecutor()
     executor.add_node(node)
     try:

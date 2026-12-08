@@ -31,7 +31,7 @@ case "${RIG:-wavemaker}" in
   ;;
   *) echo "RIG must be wavemaker or oscillator, not '$RIG'" >&2; exit 1 ;;
 esac
-
+echo "hydrolab_rigs $(git -C "$HOME/ros_ws/src/hydrolab_rigs" describe --always --dirty --exclude='*' 2>/dev/null || echo unknown)"
 # exec: systemd's SIGINT must reach ros2 launch, not bash.
 # sigterm_timeout: launch escalates to SIGTERM after 5 s by default; give the controller time.
 exec ros2 launch "${launch[@]}" "${args[@]}" sigterm_timeout:=20 sigkill_timeout:=5

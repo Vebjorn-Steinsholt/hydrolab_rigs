@@ -78,6 +78,11 @@ install(PROGRAMS src/transfer_function.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME transfer_function
 )
+# A wave probe's static calibration from a catman record (see the script's docstring).
+install(PROGRAMS src/probe_calibration.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME probe_calibration
+)
 # The generators record the repository's commit (source_commit); an installed copy finds the
 # repository through this file.
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/source_dir.txt "${CMAKE_CURRENT_SOURCE_DIR}\n")
@@ -86,7 +91,7 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/source_dir.txt
 )
 
 # Imported by play_dat and the generators; the programs are installed without .py.
-install(FILES src/play_dat.py src/rig_limits.py src/motion_files.py src/generate_waves.py
+install(FILES src/play_dat.py src/rig_limits.py src/motion_files.py src/generate_waves.py src/catman_bin.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -102,6 +107,11 @@ if(BUILD_TESTING)
   set(ament_cmake_copyright_FOUND TRUE)
   set(ament_cmake_cpplint_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
+
+  # The Python tests load the scripts from src/ and scripts/ by path: they test the source tree.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(python_tests test TIMEOUT 600
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
   ament_add_gtest(test_indradrive_actuator
     test/test_indradrive_actuator.cpp
