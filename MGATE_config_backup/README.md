@@ -19,6 +19,7 @@ Keep in mind:
   first, then 3; a re-added slave also loses its user parameters and fault value.
 - The scan fills user parameters from the old GSD (`80 00 08`); slave 3 needs `C0 00 08` typed in.
 - Saving a configuration restarts the gateway; the wavemaker drive then shows F4009 (bus failure)
-  once: clear it in IndraWorks before starting its service.
+  once: clear it in IndraWorks before starting its service. Since 2026-12-08 (P-0-4088 = 0x0028)
+  the vertical oscillator's drive does the same.
 - "holding_torque" in the file name: after a stop the wavemaker drive stays in operating mode
   (A0012), but **without** torque; the flap is free and falls to its rest.

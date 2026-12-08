@@ -240,9 +240,9 @@ Every time: [STARTUP.md, *Oscillator*](STARTUP.md#oscillator-ladertanken).
   for example a service stop during a run. Measure the stopping distance with one service stop
   during 10 mm at 2 s. Until then, don't stop the service during fast runs. Set S-0-0349 to 0 or
   a higher value with the drive's owner?
-- [ ] P-0-4088 = 0x002A makes a bus failure only a warning (the last command is kept); 0x0028
-  would make it an error. The wavemaker has the default 00 (a bus failure is an F4xxx error),
-  which the controller's fault path relies on. Proposal: 0x0028. Decide with the drive's owner.
+- [x] P-0-4088: **0x0028 since 2026-12-08** (was 0x002A: a bus failure only a warning, the last
+  command kept). A PROFIBUS failure is now an F4009 error, as on the wavemaker, which the
+  controller's fault path relies on. Not yet seen happen on the vertical drive.
 - [ ] Brake under load: does the stop reaction (P-0-0119 = 0, "best possible deceleration")
   brake the slide before the brake engages, and where does the slide rest when disabled? On
   paper yes: velocity command reset at the torque limit, brake at standstill (Reference Book
@@ -283,7 +283,7 @@ wavemaker's `WMDefault.par`:
 | S-0-0032 operating mode | 0x001B | 0x001B | ✓ "Drive controlled interpolation, lagless, encoder 1" (S-0-0292 table, Reference Book p. 218): the drive plans its own move to each cyclic target (S-0-0258), limited by S-0-0259, S-0-0260 and S-0-0193. Lagless: velocity feedforward (P-0-0040) cancels the position loop's lag error. Measured 2026-11-25: this planning makes S-0-0047 11 % short and about 140 ms late at 1 s, the whole stroke loss (lag item in *Open*). 0x000B (cyclic position control) is supported (S-0-0292 element 3) |
 | P-0-4080 inputs | P-0-4078, **S-0-0051**, S-0-0040, S-0-0390 (14 bytes) | P-0-4078, S-0-0386, S-0-0040, S-0-0390 | ✓ length. S-0-0051 is the motor encoder position, the same as S-0-0386 with one encoder |
 | P-0-4081 outputs | P-0-4077, S-0-0258, S-0-0259, S-0-0108 (12 bytes) | the same | ✓ |
-| P-0-4088 master communication config | 0x002A | not in the file (default 0) | Bits 15/14 = 00: commands from PROFIBUS. **Bits 2/1 = 01: a bus failure is only a warning (E4xxx) and the last command is kept** (Reference Book R911297317-08, p. 1335). See *Side findings* |
+| P-0-4088 master communication config | **0x0028** since 2026-12-08 (0x002A before) | not in the file (default 0) | Bits 15/14 = 00: commands from PROFIBUS. Bits 2/1 = 00: a bus failure is an error (F4009); with 0x002A they were 01, only a warning (E4xxx) with the last command kept (Reference Book R911297317-08, p. 1335). See *Side findings* |
 | P-0-4076 fieldbus cycle time | 1000 µs | 2000 µs | — |
 | PROFIBUS address (P-0-4025) | **3** since 2026-11-10 (2 when read) | not in the file (2) | P-0-4031 = 0x00020002 in both files. Writable only with the PROFIBUS plug pulled; takes effect after a 24 V restart (*Phase 2*) |
 | S-0-0076/77/78 position scaling | linear, 1 × 10⁻⁷ m = 0.0001 mm | rotary, 0.0001° | `drive_m_per_unit: 0.001` |

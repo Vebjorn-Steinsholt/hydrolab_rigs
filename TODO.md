@@ -49,8 +49,7 @@ in [Done](#done).
   1. **S-0-0349 = 0.1 m/s³ (Drive Halt jerk):** measure the stopping distance with one
      `systemctl stop` during 10 mm at 2 s; then 0, or a higher value. Until then: don't stop the
      service during fast runs.
-  2. **P-0-4088 = 0x002A** (a bus failure is only a warning, the last command is kept): 0x0028
-     proposed, an error as on the wavemaker, which the controller's fault path relies on.
+  2. **P-0-4088:** done, 0x0028 since 2026-12-08 (a bus failure is an error).
   3. **Brake under load:** the slide must not drop at mid-height, with the load and water.
   4. **The soft stop button within reach** of the vertical rig.
 
@@ -60,11 +59,6 @@ in [Done](#done).
 
 ## P2. What runs is what was tested
 
-- [ ] **74. Delete `wave-probe`.** (yours; laptop) Both Pis are on `master` (2026-12-08: the
-  RPi5 at `d809f54`, the RPi4 a clone of `master`, no more rsync).
-  **Next:** remove the laptop's `wave-probe` worktree, then the branch, locally and on GitHub.
-  From now on, branches merge into `master` after their rig check, and the Pis pull only `master`.
-  **Done when:** `git branch -a` shows no `wave-probe`, and `git worktree list` one folder.
 - [ ] **75. Gate the C++ too.** (yours, or Claude's if you say; laptop)
   **Next:** in `.githooks/pre-push`, when the push changes a `.cpp`, `.hpp` or
   `CMakeLists.txt`: `colcon build` and `colcon test` for `rig_controller`, `mgate5101_driver`
@@ -251,7 +245,8 @@ items removed on 2026-12-07.
   in COMMISSIONING.md). 72: `probe_calibration` with `--discard-step` (`b98cac3`), sketch retired
   (`c0aa9b9`). C34: the ropes inspected, not worn, tested with a wave (torque at upright not
   recorded). 74's merge: `wave-probe` into `master` (`d809f54`), the four merged branches
-  deleted. 56 downgraded to watch only (P5). The page clears the return's reply when the paddle
+  deleted; both Pis on `master` (the RPi4 now a clone), `wave-probe` deleted (74 done). 56
+  downgraded to watch only (P5). The page clears the return's reply when the paddle
   moves again (`2a5eea5`).
 - **2026-12-07:** TODO laid out as next action and done-when only; homework.md folded into
   *Before the next rig test*; the *Planned features* designs moved into sketches. 76's other
