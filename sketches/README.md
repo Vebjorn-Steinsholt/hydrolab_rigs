@@ -11,7 +11,7 @@ What to do with each, as of 2026-12-08 (item numbers are [TODO.md](../TODO.md)'s
 
 | Sketch | Items | What to do with the sketch |
 |---|---|---|
-| [controller_fixes_sketch.md](controller_fixes_sketch.md) | B1: all coded (`controller_fixes`, `969955b`) | Retire after B1's rig check (section 5) |
+| [controller_fixes_sketch.md](controller_fixes_sketch.md) | B1: coded, rig check passed 2026-12-08 | Retire after the merge into `master` |
 | [remaining_items_sketch.md](remaining_items_sketch.md) | 19, 49, 52, 60, 61, 65; 58's CI | Keep; retire once its open items are done or moved |
 | [oscillator_centre_sketch.md](oscillator_centre_sketch.md) | 54 | Retire after its *Check on the rig* |
 | [wave_probe_sketch.md](wave_probe_sketch.md) | 77, 78 | Keep for 77, 78 and B6 |

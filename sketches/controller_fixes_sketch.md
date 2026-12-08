@@ -1,11 +1,7 @@
 # Sketch: controller fixes (TODO items 29, 30, 31, 32, 36)
 
-**Status (2026-12-08):** coded, rig check left. Sections 1–4 (36, 29–32) are done with their
-gtests (29: `StopGivesUpAfterDisableTimeout`, 30: `TravelLimitsDeclaredForAngularDrive`, 31:
-`test_bridge_node` on `stop_wave`), and so are 56, 55 and 45 from
-[remaining_items_sketch.md](remaining_items_sketch.md), on `controller_fixes` (`969955b`); 36
-passed on the rig on 2026-12-03. TODO 74 is done (`master` at `d809f54`). **Next:** section 5 on
-the rig, then merge into `master` and retire this sketch.
+**Status (2026-12-08):** rig check passed (section 5, all five steps); section 6's docs are in.
+**Next:** merge `controller_fixes` into `master` (TODO B1), then retire this sketch.
 
 **How to read the code blocks.** Every block was copied from the files at commit `89ad9e4`
 (2026-12-02). It shows a few unchanged lines before and after the change, so you can find the
@@ -320,8 +316,12 @@ Claude adds this to `rpi/README.md`, *Rig test*:
    Passed 2026-12-08: 0.04 s in the third full period. The cancel's `halt()` holds the last target
    before `stop()` runs, so the paddle is already still when the timer starts; 3000 ms stays.
 4. **31.** `ros2 service call $NS/stop_wave std_srvs/srv/Trigger` stops a running wave; Stop on
-   the page still works.
-5. **55.** The `Drive status` line on the vertical oscillator says `mm` and `10 mm/min`.
+   the page still works. Passed 2026-12-08 (`$NS` = `/wavemakers/ladertanken`: the service is in
+   the namespace, not under `bridge/`).
+5. **55.** The `Drive status` line on the vertical oscillator says `mm` and `10 mm/min`. Passed
+   2026-12-08.
+
+Steps 1 and 2 passed 2026-12-08 as well (the 10:28 start, then 30 min idle), on `2ef9466`.
 
 ## 6. Documentation (Claude)
 

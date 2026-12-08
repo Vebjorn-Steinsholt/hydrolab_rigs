@@ -27,7 +27,8 @@ in [Done](#done).
   **Done when:** an e-stop within reach of the tank removes the wavemaker drive's power, tested
   mid-wave, and STARTUP.md, README.md and COMMISSIONING.md name it instead of the breaker.
 - [ ] **Vertical oscillator: the stop settings.** (yours; rig) COMMISSIONING.md, *Vertical
-  oscillator*, *Open*.
+  oscillator*, *Open*. **Waiting for a suitable load** (2026-12-08): point 3 needs it, and the
+  stopping distance in 1 is best measured with it too.
   **Next:** decide each, and write it into COMMISSIONING.md:
   1. **S-0-0349 = 0.1 m/s³ (Drive Halt jerk):** measure the stopping distance with one
      `systemctl stop` during 10 mm at 2 s; then 0, or a higher value. Until then: don't stop the
@@ -49,18 +50,11 @@ in [Done](#done).
   **Then:** CI on GitHub ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), *58,
   later: CI*) only once someone else pushes.
   **Done when:** a push with a deliberately failing gtest is refused.
-- [ ] **B1. Rig check: `controller_fixes`.** (yours; rig) All its code is on the branch, with
-  its tests, and `master` is merged into it (2026-12-08).
-  **Next:** deploy `controller_fixes` on the RPi5 for the check (`oscillator.yaml` keeps both
-  `disable_timeout_ms: 3000` and 4300 rpm), then
-  [controller_fixes_sketch.md](sketches/controller_fixes_sketch.md), section 5, on the rig (its
-  step 3 also measures the time 29 bounds).
-  2026-12-08: deployed (`2ef9466`); step 1 again at the 10:28 start, step 2 (30 min idle, no
-  `No Soft stop message received`) passed; step 3: `systemctl stop` in the third full period of
-  1/15 at 1.3 s gave `Drive disabled in 0.04 s` (the cancel's `halt()` had already stopped the
-  paddle, so the timer starts at standstill); `disable_timeout_ms` stays 3000. Left: steps 4 and 5.
-  **Then:** merge into `master`; the RPi5 back on `master`.
-  **Done when:** section 5 passes.
+- [ ] **B1. Merge `controller_fixes` into `master`.** (yours) Its rig check passed 2026-12-08
+  (see *Done*).
+  **Next:** merge into `master` and push; the RPi5 back on `master` (`git switch master`,
+  `git pull`, `colcon build`, restart). Then Claude retires controller_fixes_sketch.md.
+  **Done when:** `master` holds `controller_fixes` and the RPi5 runs it.
 - [ ] **80. Decide: does `run.sh` refuse a `-dirty` tree?** (yours)
   **Next:** decide. The RPi5 ran `4728d8e-dirty` on 2026-12-03; `WATER_DEPTH` and the oscillator
   centre (54) already keep per-session values out of tracked files.
@@ -173,16 +167,23 @@ in [Done](#done).
   optional) [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 52.
 - [ ] **53. One shared gateway connection for both ladertanken drives.** Only if the gateway's
   own resends become a problem. Remedies in order: `git show 97e32cf:TODO.md`, item 53.
-- [ ] **56. The soft stop gap at start-up: watch only.** (rig; downgraded 2026-12-08 from P2)
+- [ ] **56. The soft stop gaps: watch only.** (rig; downgraded 2026-12-08 from P2)
+  **2026-12-08, B1's build (logs each gap's length):** three gaps of 220–346 ms, each as a ROS
+  process connected to the rig's nodes: a `ros2 service call` started mid-wave (338 ms, **aborted
+  the wave**), and `play_dat` starting (220 ms; 346 ms likely the same). None in 30 min idle, none
+  from `ros2 topic list` mid-wave or ten `ros2 node list --no-daemon` (discovery alone does not do
+  it). `soft_stop` logged nothing. So `soft_stop_timeout_s` 0.2 -> **0.5 s** in both yamls
+  (`12a439b`, `381f500`); the soft stop is not the e-stop. Earlier, at start-up:
   `No Soft stop message received` 0.6–0.9 s after `Managed nodes are active`, in 2 of 16 starts
-  (2026-12-03: 1 of 3; 2026-12-08: 1 of 13). Not important: it fails safe (treated as pressed),
-  clears by itself when messages resume, and has only come at start-up, before a wave can run.
+  (2026-12-03: 1 of 3; 2026-12-08: 1 of 13). It fails safe (treated as pressed) and
+  clears by itself when messages resume.
   On 12-08 the `soft_stop` node ran steadily; the gap followed a slow publisher-controller match
   (first message 2.9 s after configure; 1 of 2 slow, 0 of 11 fast), so most likely DDS delivery.
   Not the cause: the button pressed at start (0 of 5).
-  **Next:** nothing of its own. Once B1 is deployed, its resume log gives each gap's length.
-  **Done when:** a gap is seen during a wave (then: the bag test, ten restarts with
-  `ros2 bag record .../soft_stop`), or none in a month of sessions (then: close).
+  **Next:** nothing of its own: deploy the 0.5 s and watch `resumed after` in the journal.
+  **Done when:** none over 500 ms in a month of sessions (then: close); a gap over 500 ms means
+  finding which side stalls (a timing log in `soft_stop`, or `ros2 bag record .../soft_stop`
+  while starting `play_dat`).
 
 ---
 
@@ -227,6 +228,11 @@ New tests that would catch the problems of the last two months earlier. Claude's
 Newest first; the item's full text is in the commit named, or in `git show 97e32cf:TODO.md` for
 items removed on 2026-12-07.
 
+- **2026-12-08:** B1's rig check, `controller_fixes` at `2ef9466` on the RPi5
+  ([controller_fixes_sketch.md](sketches/controller_fixes_sketch.md), section 5): 36 at start-up
+  and 30 min idle; 29: `systemctl stop` at full speed, `Drive disabled in 0.04 s` (already still
+  after the cancel's `halt()`), 3000 ms stays; 31: `stop_wave` and the page's Stop cancel a
+  running wave; 55: the vertical's `Drive status` in `mm` and `10 mm/min`. Merge left (B1).
 - **2026-12-08:** the rig test of 2026-12-07 passed (probe / table 0.998, WP1 0.985, probe vs WP1
   1.014 against "within a few %"; [rig_test_2026-12-07.md](rig_tests/rig_test_2026-12-07.md), WP1
   in COMMISSIONING.md). 72: `probe_calibration` with `--discard-step` (`b98cac3`), sketch retired
