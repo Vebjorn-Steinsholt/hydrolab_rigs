@@ -36,7 +36,7 @@
     return_to_upright_default_tolerance_m: 0.002  # at the flap top (about 4.8 deg of drive)
     hold_velocity_rpm: 10.0           # speed cap while holding position
     positioning_velocity_margin: 1.2  # speed cap = peak speed of the goal x this
-    soft_stop_timeout_s: 0.2          # no soft stop message for this long counts as pressed
+    soft_stop_timeout_s: 0.5         # no soft stop message for this long counts as pressed
 
     wavemaker_type: "flap"
     upright_position_m: 0.0  # Upright oscillation center [m]
