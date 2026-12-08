@@ -38,31 +38,6 @@ The sketches, and what to do with each: [sketches/README.md](sketches/README.md)
 
 ---
 
-## P0. Today: the rig test of 2026-12-07
-
-Plan and blanks: [rig_test_2026-12-07.md](rig_tests/rig_test_2026-12-07.md). The pass: probe vs WP1 within
-a few % at 1.0 s, with no correction afterwards (planned as 1 %; wave probes aren't precise to that).
-**Passed** (1.014).
-
-- [x] **72. `probe_calibration`, WP1's static calibration from a catman record.** (laptop; yours,
-  Claude's tests and docs) `rig_controller/src/probe_calibration.py`, new.
-  Sketch: [probe_calibration_sketch.md](sketches/probe_calibration_sketch.md), *Changes* 1–2.
-  **Done when:** the sketch's *Check* passes on `cAL_probe412.bin` and `check_probe412.bin`
-  (`~/wave_sessions/2026-12-04_check5`; passed 2026-12-07), and today's `wp1_cal.bin` gives 8
-  steps, residual ≤ 0.3 mm, drift at +3.0 cm ≤ 0.2 mm. Done 2026-12-07: `wp1_cal.bin` was taken
-  over 0–24 cm instead (15 steps with `--discard-step 9`, added that day; residual 1.75 mm from the
-  curve, drift −0.39 mm); accepted.
-- [ ] **Fill in the results** of [rig_test_2026-12-07.md](rig_tests/rig_test_2026-12-07.md) (Claude's, from
-  your numbers). If probe vs WP1 passes:
-  - [x] WP1's procedure (from 3 cm above the measuring hole down to 3 cm below, back to the middle,
-    leave it there)
-    into COMMISSIONING.md, with today's slope, height and temperature (air 20.4 °C; water not measured)
-    (Claude's; done 2026-12-08: *Transfer gain calibration*, *Before you start*, and *Verified so far*).
-  - [x] Rows 1 (Deploy) and 2 (TODO 56), and the blanks of steps 1–3 (2026-12-08; 56 not done, with B1).
-  - Then 74 (merge to `master`).
-
----
-
 ## P1. Safety: stopping, and staying stopped (rig)
 
 These are in COMMISSIONING.md and have been open since October. You own the drives since
@@ -115,8 +90,8 @@ These are in COMMISSIONING.md and have been open since October. You own the driv
 - [ ] **74. One deploy branch: merge `wave-probe` into `master`, the Pis back on `master`.**
   (yours; new 2026-12-07) The Pis have run `wave-probe` since 2026-12-03, while
   [rpi/README.md](rpi/README.md), *Update*, and every doc say `master`. `master` is 24 commits
-  behind; its one extra commit (`a90883d`) is already in `wave-probe` (`git cherry`). After 12-07
-  passes:
+  behind; its one extra commit (`a90883d`) is already in `wave-probe` (`git cherry`). 12-07 passed,
+  so:
   1. merge, and switch both Pis to `master`;
   2. delete the merged branches: `bugfix-items-20-25`, `feat-transfer-function`,
      `feat-vertical-oscillator`, `feat/wave-generation` (`feat/windows-lab-pc` and
@@ -315,6 +290,13 @@ New tests that would catch the problems of the last two months earlier. Claude's
 | T7 | **Config consistency:** every `*.yaml` the launch files load parses, every key the controller declares is known, and the rename table catches the old names | a yaml typo found only at configure on the Pi | `rig_controller/test/` |
 | T8 | `probe_calibration` on the two 2026-12-04 records (72's tests) | the curvature and zero drift that misled 12-04 | `rig_controller/test/test_probe_calibration.py` |
 | T9 | **Docs links:** every relative link in a `.md` resolves, and every TODO item number cited in a sketch exists here or in COMMISSIONING.md | links to retired sketches and removed items (76) | a small pytest in the hook |
+
+## Removed on 2026-12-08 (done)
+
+P0, the rig test of 2026-12-07 (passed; results in
+[rig_test_2026-12-07.md](rig_tests/rig_test_2026-12-07.md), WP1 in COMMISSIONING.md), with 72
+(`probe_calibration`, `--discard-step` added; sketch retired). Full text:
+`git show e639098:TODO.md`.
 
 ## Removed on 2026-12-07 (done)
 
