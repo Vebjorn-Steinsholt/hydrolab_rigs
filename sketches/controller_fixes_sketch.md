@@ -3,11 +3,10 @@
 The previous sketch (controller and driver fixes, items 20, 21, 22, 24, 25) is done and in the
 git history (`git show ca87b35:sketch.md`).
 
-**Status (2026-12-07):** coding, on `controller_fixes` (rebased onto `wave-probe`, `1245f3e`).
-Sections 1–4 (36, 29–32) are done with their gtests; 36 passed on the rig on 2026-12-03.
-**Next:** 56, 55 and 45 on the same branch
-([remaining_items_sketch.md](remaining_items_sketch.md)); after the merge, section 5 on the rig;
-then retire this sketch.
+**Status (2026-12-07):** coded, rig check left. Sections 1–4 (36, 29–32) are done with their
+gtests, and so are 56, 55 and 45 from [remaining_items_sketch.md](remaining_items_sketch.md),
+on `controller_fixes` (`969955b`); 36 passed on the rig on 2026-12-03. **Next:** merge into
+`master` after TODO 74, then section 5 on the rig; then retire this sketch.
 
 ## Problem
 

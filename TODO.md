@@ -102,15 +102,12 @@ The code and checks the next rig test needs (homework). Plan and blanks:
   **Then:** CI on GitHub ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), *58,
   later: CI*) only once someone else pushes.
   **Done when:** a push with a deliberately failing gtest is refused.
-- [ ] **B1. `controller_fixes`: 56, 55, 45, then merge and the rig check.** (yours, Claude's
-  tests; laptop, then rig) 29–32 are on the branch, rebased onto `wave-probe` (`1245f3e`).
-  **Next:** from [remaining_items_sketch.md](sketches/remaining_items_sketch.md): 56 (log when
-  soft stop messages resume), 55 (units in `Drive status`), 45 (one line after `Driver fault:`,
-  option (b)); and 59's two details in `play_dat`'s record: the `limits` line's float noise
-  (`0.11357500000000001` → `0.11358`) and `upright upright at`.
-  **Then:** merge after 74; [controller_fixes_sketch.md](sketches/controller_fixes_sketch.md),
-  section 5, on the rig (its step 3 also measures the time 29 bounds).
-  **Done when:** the gtests pass (75) and section 5 passes.
+- [ ] **B1. Rig check: `controller_fixes`.** (yours; rig) All its code is on the branch
+  (`969955b`, pushed), with its tests.
+  **Next:** merge into `master` after 74.
+  **Then:** [controller_fixes_sketch.md](sketches/controller_fixes_sketch.md), section 5, on the
+  rig (its step 3 also measures the time 29 bounds); 56's restarts in the same session.
+  **Done when:** section 5 passes.
 - [ ] **56. Rig: where the soft stop gap after start comes from.** (yours; rig, with B1's rig
   check) `No Soft stop message received` 0.88 s after start in 1 of 3 restarts on 2026-12-03.
   **Next:** with B1's resume log in, ten restarts while `ros2 bag record .../soft_stop` runs.
@@ -275,7 +272,10 @@ items removed on 2026-12-07.
 - **2026-12-07:** TODO laid out as next action and done-when only; homework.md folded into
   *Before the next rig test*; the *Planned features* designs moved into sketches. 76's other
   parts: `rig_tests/` and `sketches/` folders (`0f2def1`), sketch status lines, retired sketches.
-  B1's rebase onto `wave-probe` (`1245f3e`). 72's tool, tests and docs (`80f4ed1`, lint
+  B1's code, on `controller_fixes`: rebased onto `wave-probe` (`1245f3e`); the record's rounded
+  limits and `upright at` line (`3a8c734`, tests `5504866`); 55, the drive's own units in
+  `Drive status` (`db895ed`); 45, the line after `Driver fault:` (`7494ad3`); 56, the soft
+  stop's resume log with the gap (`969955b`). 72's tool, tests and docs (`80f4ed1`, lint
   `f790b18`).
 - **2026-12-07, removed from the list when it was reprioritised:** 36 (soft stop during
   activation, rig 12-03), 43 (gain table and timeline, 12-01; leftover in P3), 57 (cross-origin
