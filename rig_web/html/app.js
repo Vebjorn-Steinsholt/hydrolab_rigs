@@ -57,7 +57,11 @@ function showIdleWarning(update) {
 
 function onUpdate(update) {
   lastUpdate = Date.now();
+  const previousState = state;
   state = update.state;
+  // A return's reply ("At upright") stops being true once the paddle moves again, whoever
+  // started the motion (this page, the bridge or play_dat): clear it then.
+  if (previousState === 'idle' && state !== 'idle') $('returnResult').textContent = '';
   serverTime = update.time;
   $('namespace').textContent = update.namespace;
   $('message').textContent = update.message || '—';

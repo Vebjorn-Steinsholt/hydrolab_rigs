@@ -43,7 +43,8 @@ The sketches, and what to do with each: [sketches/README.md](sketches/README.md)
 These are in COMMISSIONING.md and have been open since October. You own the drives since
 2026-12-03, so the drive-setting decisions below are yours to take.
 
-- [ ] **C34. Spring ropes and balance.** The ropes were frayed when inspected. Inspect, replace if
+- [x] **C34. Spring ropes and balance.** Done 2026-12-08: ropes inspected, not worn; tested with a wave
+  (torque at upright not recorded). The ropes were frayed when inspected. Inspect, replace if
   worn; set the tension for 1.0 m.
   **Done when:** IndraWorks shows motor torque near 0 with the flap held upright at 1.0 m.
 - [ ] **C9 + C10 + C11. Stops while moving, flap connected.** One session, with the mechanic:

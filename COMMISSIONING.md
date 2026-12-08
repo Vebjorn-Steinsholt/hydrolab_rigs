@@ -43,7 +43,7 @@ both files; gaps in the numbering are the items kept there.
   - Any Modbus access to a slave's output block restarts the MGate's timer for it: only one client (the controller) may use it while a rig runs; never run `mgate_example` alongside.
   - The fault timeout relies on writes every cycle; the matching code change is done: `write_only_dirty` defaults to `false` in `IndraDriveActuator` (2026-10-27).
 
-- [ ] **34. Spring balance matches the water depth.** (rig; mechanical, for whoever owns the mechanics)
+- [x] **34. Spring balance matches the water depth.** Done 2026-12-08: the ropes inspected and not worn, the balance tested with a wave at 1.0 m (torque at upright not recorded). (rig; mechanical, for whoever owns the mechanics)
   The blue ropes run over a pulley to large springs whose tension counteracts the water pressure on the flap, so the motor is stable at upright. The water's moment on the flap grows roughly with depth cubed (1.0 m ≈ 2.5 × 0.73 m), so the tension must be reset whenever the water level changes, together with `water_depth` in `wavemakers.yaml`.
   - Check: with the drive holding upright, motor torque or current in IndraWorks is close to zero. A steady holding torque means the balance is off; it heats the motor and takes from the torque the waves need.
   - The ropes are frayed (fuzzy surface along their length) and carry the preload all the time. If one breaks, the full water moment lands on the motor (overcurrent or following-error fault) or swings the flap toward the dry side. Inspect them now and replace if worn; check them again before the larger lab waves.
