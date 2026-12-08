@@ -37,12 +37,6 @@ in [Done](#done).
   in `wavemakers.yaml`; then close C33 (the table is confirmed, 12-01 and 12-04).
   **Done when:** `play_dat <largest wave>.dat ladertanken --dry-run` passes, and the same wave
   25 % higher is refused. T4 keeps it so.
-- [ ] **C15. Drive and gateway parameters backed up in the repository.** (yours; laptop)
-  **Next:** the drives' `.par` files from the stick (2026-11-06) into `MGATE_config_backup/` (or
-  a sibling folder), dated, with the zero and limits next to them. Export fresh ones if the
-  stick's are older than the last change: the wavemaker's, and the vertical drive's with
-  S-0-0193 and Test 7's speed settings.
-  **Done when:** the `.par` files and their date are in the repository, not only on the stick.
 - [ ] **Vertical oscillator: the stop settings.** (yours; rig) COMMISSIONING.md, *Vertical
   oscillator*, *Open*.
   **Next:** decide each, and write it into COMMISSIONING.md:
@@ -247,7 +241,9 @@ items removed on 2026-12-07.
   recorded). 74's merge: `wave-probe` into `master` (`d809f54`), the four merged branches
   deleted; both Pis on `master` (the RPi4 now a clone), `wave-probe` deleted (74 done). 56
   downgraded to watch only (P5). The page clears the return's reply when the paddle
-  moves again (`2a5eea5`).
+  moves again (`2a5eea5`). C15: both drives' `.par` and the gateway backed up (`315e79f`), the
+  zero and limits in [MGATE_config_backup/README.md](MGATE_config_backup/README.md). P-0-4088 =
+  0x0028 on the vertical drive.
 - **2026-12-07:** TODO laid out as next action and done-when only; homework.md folded into
   *Before the next rig test*; the *Planned features* designs moved into sketches. 76's other
   parts: `rig_tests/` and `sketches/` folders (`0f2def1`), sketch status lines, retired sketches.

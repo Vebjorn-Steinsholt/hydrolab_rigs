@@ -76,7 +76,7 @@ both files; gaps in the numbering are the items kept there.
 - [ ] **14. Complete and record the conversion calibration.** (rig)
   Record the angle/position pairs, measure in both directions (backlash), repeat positions, check linearity, validate with positions not used for the fit. See [Actuator conversion calibration](#actuator-conversion-calibration).
 
-- [ ] **15. Keep a known-good parameter backup** of the drive and gateway, with the tested zero position and limits recorded. (rig)
+- [x] **15. Keep a known-good parameter backup** (done 2026-12-08: `MGATE_config_backup/`, both drives' `.par` and the gateway, with the zero and limits in its README) of the drive and gateway, with the tested zero position and limits recorded. (rig)
 
 - [ ] **19. Linear drive scaling (lilletanken, mclab).** (rig)
   Read each drive's position and velocity scaling (S-0-0076/77/78, S-0-0044/45/46) and set `drive_m_per_unit`, `drive_velocity_per_unit_per_s`, `drive_direction` and a real `max_velocity_rpm` in `wavemakers.yaml` (today 1.0, 1/6, 1 and 100: placeholders). The vertical oscillator shows how: [Vertical oscillator](#vertical-oscillator-ladertanken), first move.
