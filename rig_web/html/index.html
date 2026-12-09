@@ -61,6 +61,26 @@
       </section>
     </div>
 
+    <!-- Wavemaker only (api/config's surface_card): shown once the config arrives. -->
+    <section class="card surface-card" id="surfaceCard" hidden>
+      <h2>Water surface</h2>
+      <div class="legend">
+        <span><i class="swatch probe"></i>Probe</span>
+        <span><i class="swatch target"></i>Wave height ±H/2</span>
+        <span class="muted">surface elevation in metres, last 20 s</span>
+      </div>
+      <canvas id="surfacePlot" height="220"></canvas>
+      <!-- No default temperature: it changes from day to day, so it is typed for every zero. -->
+      <div class="buttons zero-row">
+        <label class="muted">Air temperature [°C]
+          <input id="airTemp" type="number" step="0.1" min="-10" max="50" placeholder="e.g. 20.5">
+        </label>
+        <button type="button" id="zero" disabled>Zero probe</button>
+        <span class="muted zero-note">still water, 10 s</span>
+      </div>
+      <div id="zeroResult" class="muted result"></div>
+    </section>
+
     <section class="card log-card">
       <div class="card-head">
         <h2>Log</h2>

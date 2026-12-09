@@ -157,8 +157,20 @@ systemd service, so a dropped SSH session does not stop it; see [rpi/README.md](
 Open the page by the Pi's hostname, `http://<wavemaker>-rpi.local:8080/` (for ladertanken
 `http://ladertanken-rpi.local:8080/`); the server prints this address when it starts. The page has
 height and period inputs, Start and Stop, the bridge's state and
-messages, a live plot of setpoint and measured position, Return to upright, and a log.
+messages, a live plot of setpoint and measured position, Return to upright, and a log. A
+wavemaker's page also has a *Water surface* plot (below).
 
+- **Water surface** (wavemakers only): the probe's `surface_elevation` from the RPi4, in m around
+  the still water, and, while the bridge runs a wave, dashed lines at ±H/2 of the height it
+  started with. The probe publishes only after its zero, so the plot stays empty until then; a
+  line without an echo breaks the curve. A `play_dat` file has no single H: only the probe is
+  drawn. The lines show the requested height, not a target curve in time: the wave reaches the
+  probe some time after the paddle makes it.
+  **Zero probe** under the plot sets the probe's `air_temp_c` to the *Air temperature* typed
+  beside it, then calls its `zero_measurement` (10 s of still water), and shows the answer: the
+  temperature and the zero, or why it refused. The field has no default (the temperature changes
+  from day to day), and a refused temperature takes no zero. Disabled while the bridge runs a
+  wave. A restart of `probe@` loses both: zero again ([wave_probe/README.md](wave_probe/README.md)).
 - The log shows what every node in the wavemaker's namespace (controller, bridge, lifecycle
   manager, page server) logs, read from `/rosout`, with a level filter. It does not show output
   that is not a ROS log call, such as `ros2 launch`'s "process has died" or a crash trace; see the
@@ -173,7 +185,8 @@ messages, a live plot of setpoint and measured position, Return to upright, and 
   topics are separate, and DDS does not guarantee their order.
 - The server listens on all interfaces (`host` parameter, default `0.0.0.0`) without a login:
   anyone who can reach the port can run the wavemaker. Keep it on the lab network.
-- Only Python's standard library and rclpy are needed, so it also runs on a Raspberry Pi.
+- Only Python's standard library, rclpy and the repo's message packages (`wave_probe_interfaces`
+  among them) are needed, so it also runs on a Raspberry Pi.
 - **Idle auto-stop.** After 2 h without motion, the server shuts the bridge and controller
   down through the lifecycle manager (which disables the drive) and exits, and the launch shuts
   down with it. On a lab Pi the service then ends; start it again to continue. Motion is anything the

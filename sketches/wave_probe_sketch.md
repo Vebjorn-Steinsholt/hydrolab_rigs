@@ -97,8 +97,8 @@ Notes on the two files:
 # The same domain as /etc/default/wavemaker on the RPi5
 ROS_DOMAIN_ID=1
 WAVEMAKER=ladertanken
-# Optional; unset uses wave_probe.yaml's air_temp_c
-AIR_TEMP_C=20.3
+# AIR_TEMP_C left unset: the temperature changes from day to day, so it is set each
+# session with `ros2 param set ... air_temp_c` before the zero (wave_probe/README.md)
 ```
 
 ### On the RPi4, once
@@ -179,7 +179,8 @@ brought up to date.
 ## Later
 
 - **Air temperature measured, not set:** a DS18B20 on the same Arduino, as a fourth field. Until
-  then, `AIR_TEMP_C` in `/etc/default/probe`; set it before the zero (0.5 mm per °C at 0.29 m).
+  then, `ros2 param set ... air_temp_c` each session before the zero, and again after a
+  restart (0.5 mm per °C at 0.29 m).
 - **Several probes:** one Arduino triggers them in turn, a `probe` field and `frame_id` per
   probe, one topic and one CSV column each. Needed for incident and reflected waves (gain
   sketch, *Later*).

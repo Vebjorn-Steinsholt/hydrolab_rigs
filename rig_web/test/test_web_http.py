@@ -176,3 +176,13 @@ def test_event_stream_closes_its_own_connection(server):
     assert response.getheader('Content-Type') == 'text/event-stream'
     assert response.fp.readline().startswith(b'data: {')
     conn.close()
+
+
+def test_zero_needs_the_air_temperature(server):
+    _, port = server
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+    for body in (b'{}', b'{"air_temp_c": "warm"}', b'{"air_temp_c": NaN}'):
+        status, reply = post(conn, '/api/zero', body)
+        assert status == 200
+        assert json.loads(reply)['ok'] is False, body
+    conn.close()

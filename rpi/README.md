@@ -388,7 +388,8 @@ The HC-SR04 wave probe ([wave_probe/README.md](../wave_probe/README.md); backgro
 `colcon build --packages-select wave_probe_interfaces wave_probe`.
 
 **`/etc/default/probe`:** `ROS_DOMAIN_ID` (the same as the RPi5's), `WAVEMAKER` (the rig the
-probe stands in), and optionally `AIR_TEMP_C` (set before the zero).
+probe stands in). `AIR_TEMP_C` is left unset: the temperature changes from day to day, so it
+is set each session with `ros2 param set` before the zero ([wave_probe/README.md](../wave_probe/README.md)).
 
 **Install:** `sudo systemctl enable chrony-wait.service`, copy `probe@.service` to
 `/etc/systemd/system/`, `daemon-reload`, `sudo systemctl enable --now probe@WP`.

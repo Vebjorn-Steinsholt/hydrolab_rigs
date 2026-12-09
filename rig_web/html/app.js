@@ -6,7 +6,7 @@ const GAP_SECONDS = 0.25;  // longer pauses between samples break the line
 const LOG_LINES = 500;  // older log lines are dropped from the page
 
 const $ = (id) => document.getElementById(id);
-const series = { setpoint: [], position: [] };
+const series = { setpoint: [], position: [], probe: [] };
 let state = 'unknown';
 // The rig's texts, from api/config; index.html shows the wavemaker texts until they arrive.
 let texts = {
@@ -14,7 +14,9 @@ let texts = {
   returning: 'Returning to upright…',
 };
 let serverTime = 0;
+let waveHeight = null;  // the running wave's H from the bridge, for the water surface plot
 let lastUpdate = 0;
+let zeroing = false;  // a zero is running: its button stays disabled until the reply
 
 function connected() {
   return Date.now() - lastUpdate < STALE_MS;
@@ -31,6 +33,8 @@ function render() {
   $('start').disabled = !(online && state === 'idle');
   $('stop').disabled = !online;
   $('return').disabled = !(online && state === 'idle');
+  // Not while the bridge runs a wave; a play_dat run the probe's own std check refuses.
+  $('zero').disabled = !(online && state === 'idle') || zeroing;
   $('keepRunning').disabled = !online;
 }
 
@@ -63,6 +67,7 @@ function onUpdate(update) {
   // started the motion (this page, the bridge or play_dat): clear it then.
   if (previousState === 'idle' && state !== 'idle') $('returnResult').textContent = '';
   serverTime = update.time;
+  waveHeight = update.wave_height ?? null;
   $('namespace').textContent = update.namespace;
   $('message').textContent = update.message || '—';
   $('notice').hidden = !update.notice;
@@ -137,8 +142,10 @@ function connect() {
   events.onerror = () => render();
 }
 
-function drawPlot() {
-  const canvas = $('plot');
+// Draws lines of [time, value] points on a canvas, the last PLOT_SECONDS up to now, scaled
+// to middle ± half. A null value, or a pause longer than GAP_SECONDS, breaks a line.
+// references: dashed horizontal lines, [[value, colour name]]. emptyText: shown with no data.
+function drawChart(canvas, lines, middle, half, references = [], emptyText = '') {
   const ratio = window.devicePixelRatio || 1;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -155,18 +162,6 @@ function drawPlot() {
   const left = 52, right = 8, top = 8, bottom = 22;
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
-
-  // Scale around the middle of the data, not around 0: the oscillator moves around 0.1 m.
-  let low = Infinity, high = -Infinity;
-  for (const points of Object.values(series)) {
-    for (const [, value] of points) {
-      low = Math.min(low, value);
-      high = Math.max(high, value);
-    }
-  }
-  if (low > high) low = high = 0;
-  const middle = (low + high) / 2;
-  const half = Math.max(0.01, (high - low) / 2);
   const extent = half * 1.1;
   const x = (t) => left + (t - (serverTime - PLOT_SECONDS)) / PLOT_SECONDS * plotWidth;
   const y = (v) => top + (1 - (v - middle + extent) / (2 * extent)) * plotHeight;
@@ -190,20 +185,73 @@ function drawPlot() {
     ctx.fillText(s === PLOT_SECONDS ? 'now' : `-${PLOT_SECONDS - s} s`,
       left + s / PLOT_SECONDS * plotWidth, height - 6);
   }
+  if (emptyText) {
+    ctx.textAlign = 'center';
+    ctx.fillText(emptyText, left + plotWidth / 2, top + plotHeight / 2 - 8);
+  }
 
-  for (const [kind, name] of [['setpoint', '--setpoint'], ['position', '--position']]) {
-    const points = series[kind];
-    if (points.length < 2) continue;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  for (const [value, name] of references) {
     ctx.strokeStyle = color(name);
-    ctx.lineWidth = 2;
     ctx.beginPath();
-    points.forEach(([t, value], i) => {
-      // Nothing is published while the paddle holds still; do not bridge those gaps.
-      if (i === 0 || t - points[i - 1][0] > GAP_SECONDS) ctx.moveTo(x(t), y(value));
-      else ctx.lineTo(x(t), y(value));
-    });
+    ctx.moveTo(left, y(value));
+    ctx.lineTo(width - right, y(value));
     ctx.stroke();
   }
+  ctx.setLineDash([]);
+
+  for (const [points, name] of lines) {
+    ctx.strokeStyle = color(name);
+    ctx.beginPath();
+    let previous = null;  // the time of the last drawn point, null after a break
+    for (const [t, value] of points) {
+      if (value === null) {
+        previous = null;
+        continue;
+      }
+      if (previous === null || t - previous > GAP_SECONDS) ctx.moveTo(x(t), y(value));
+      else ctx.lineTo(x(t), y(value));
+      previous = t;
+    }
+    ctx.stroke();
+  }
+}
+
+// The lowest and highest value of some series, nulls left out; [Infinity, -Infinity] if none.
+function valueRange(...pointLists) {
+  let low = Infinity, high = -Infinity;
+  for (const points of pointLists) {
+    for (const [, value] of points) {
+      if (value === null) continue;
+      low = Math.min(low, value);
+      high = Math.max(high, value);
+    }
+  }
+  return [low, high];
+}
+
+function drawPlot() {
+  // Scale around the middle of the data, not around 0: the oscillator moves around 0.1 m.
+  // Nothing is published while the paddle holds still; the line breaks over those gaps.
+  let [low, high] = valueRange(series.setpoint, series.position);
+  if (low > high) low = high = 0;
+  drawChart($('plot'), [[series.setpoint, '--setpoint'], [series.position, '--position']],
+    (low + high) / 2, Math.max(0.01, (high - low) / 2));
+  drawSurface();
+}
+
+function drawSurface() {
+  if ($('surfaceCard').hidden) return;
+  // Around 0, the still water at the probe's zero, so the wave's crests and troughs read
+  // directly against ±H/2.
+  const [low, high] = valueRange(series.probe);
+  const halfHeight = waveHeight === null ? 0 : waveHeight / 2;
+  const half = Math.max(0.01, halfHeight, low > high ? 0 : Math.max(-low, high));
+  const references = waveHeight === null ? [] :
+    [[halfHeight, '--setpoint'], [-halfHeight, '--setpoint']];
+  const empty = low > high ? 'No probe data: is probe@ running, and the probe zeroed?' : '';
+  drawChart($('surfacePlot'), [[series.probe, '--probe']], 0, half, references, empty);
 }
 
 $('waveForm').addEventListener('submit', async (event) => {
@@ -237,6 +285,25 @@ $('return').addEventListener('click', async () => {
   } catch (error) {
     $('returnResult').textContent = 'No answer from the server.';
   }
+  render();
+});
+
+$('zero').addEventListener('click', async () => {
+  const airTemp = $('airTemp').valueAsNumber;
+  if (!Number.isFinite(airTemp)) {
+    $('zeroResult').textContent = 'Enter the air temperature first.';
+    return;
+  }
+  zeroing = true;
+  render();
+  $('zeroResult').textContent = 'Zeroing: keep the water still for 10 s…';
+  try {
+    const result = await post('api/zero', { air_temp_c: airTemp });
+    $('zeroResult').textContent = result.message;
+  } catch (error) {
+    $('zeroResult').textContent = 'No answer from the server.';
+  }
+  zeroing = false;
   render();
 });
 
@@ -274,6 +341,8 @@ async function loadTexts() {
   for (const [cls, key] of [['motion', 'motion'], ['a-motion', 'a_motion'], ['machine', 'machine']]) {
     for (const element of document.getElementsByClassName(cls)) element.textContent = texts[key];
   }
+  $('surfaceCard').hidden = !texts.surface_card;
+  drawPlot();
 }
 
 loadTexts();

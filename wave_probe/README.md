@@ -39,9 +39,19 @@ It refuses, and keeps the old zero, when more than `dropout_warn` of the samples
 when their std is above `zero_max_std` (water not still). The zero is lost when the node
 restarts: zero again after every restart of the node or of `probe@`.
 
-Set the air temperature before the zero (`AIR_TEMP_C` in `/etc/default/probe`, or
-`ros2 param set .../wave_probe_node air_temp_c 21.5`): 1 °C moves the range by about 0.5 mm at
-0.29 m.
+Set the air temperature before the zero, every session: it changes from day to day, and 1 °C
+moves the range by about 0.5 mm at 0.29 m.
+
+```bash
+ros2 param set /wavemakers/ladertanken/wave_probe_node air_temp_c 21.5
+```
+
+Or on the wavemaker's web page: *Air temperature* and **Zero probe** under *Water surface* do
+both, the temperature first.
+
+A restart of the node or of `probe@` goes back to `wave_probe.yaml`'s `air_temp_c` (or
+`AIR_TEMP_C` in `/etc/default/probe`, if set): set the temperature again, then zero again.
+`AIR_TEMP_C` is left unset on the RPi4, since a fixed value is wrong on most days.
 
 ## Parameters
 

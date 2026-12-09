@@ -50,11 +50,6 @@ in [Done](#done).
   **Then:** CI on GitHub ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), *58,
   later: CI*) only once someone else pushes.
   **Done when:** a push with a deliberately failing gtest is refused.
-- [ ] **B1. Merge `controller_fixes` into `master`.** (yours) Its rig check passed 2026-12-08
-  (see *Done*).
-  **Next:** merge into `master` and push; the RPi5 back on `master` (`git switch master`,
-  `git pull`, `colcon build`, restart). Then Claude retires controller_fixes_sketch.md.
-  **Done when:** `master` holds `controller_fixes` and the RPi5 runs it.
 - [ ] **80. Decide: does `run.sh` refuse a `-dirty` tree?** (yours)
   **Next:** decide. The RPi5 ran `4728d8e-dirty` on 2026-12-03; `WATER_DEPTH` and the oscillator
   centre (54) already keep per-session values out of tracked files.
@@ -102,19 +97,19 @@ in [Done](#done).
 - [ ] **76. Docs: a links test.** (Claude's; laptop)
   **Next:** T9.
   **Done when:** T9 passes in the hook.
-- [ ] **61. Split `controller_node.cpp`.** (yours; laptop) After B1.
+- [ ] **61. Split `controller_node.cpp`.** (yours; laptop) B1 is merged, so it can start.
   **Next:** lifecycle, goal execution, and soft stop / fault handling into their own files, with
   no change in behaviour ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), 61).
   **Done when:** the gtests pass unchanged (75).
-- [ ] **65. Lint the Python.** (yours; laptop) Last: it touches every Python file, so after B1
-  and the open branches.
+- [ ] **65. Lint the Python.** (yours; laptop) Last: it touches every Python file, so after
+  the open branches.
   **Next:** `ruff` with `E,F,W,I,B`, line length 100
   ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), 65); fix the first run in one
   commit.
   **Then:** add it to the hook.
 - [ ] **60. `test_driver`: its three checks into `test_mapping`, the stub deleted.** (Claude's;
   laptop) [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 60.
-- [ ] **Rig-agnostic configuration.** (yours; laptop, then rig) After B1. What 19 and the
+- [ ] **Rig-agnostic configuration.** (yours; laptop, then rig) B1 is merged. What 19 and the
   carriage wait for: without it each new rig copies a launch file.
   **Next:** [rig_agnostic_config_sketch.md](sketches/rig_agnostic_config_sketch.md), step 1
   (motion model).
@@ -130,7 +125,7 @@ in [Done](#done).
   **Next:** Claude checks [gain_estimation_sketch.md](sketches/gain_estimation_sketch.md)
   against today's `transfer_function` (written 2026-11-18; 68–70 changed `analyse`).
   **Then:** *Changes* 1–2 on branch `gain-model`. Stages 1–2 and the sketch's change 3
-  (`<rig>_goal`, `MoveRig`'s `source`) after B1.
+  (`<rig>_goal`, `MoveRig`'s `source`) on top of `master` (B1 is merged).
   **Done when:** the sketch's *Check* 1 reproduces the 2026-12-01 table within its error bars.
 - [ ] **B2. Go to position, steps 1–4.** (yours, Claude's tests; laptop) No rig needs it before
   the sloshing rig or the carriage (2027).
@@ -196,7 +191,7 @@ run them before each rig day and after each merge.
 |---|---|---|---|---|
 | S1 | laptop | the Python | `python3 -m pytest -q -p no:cacheprovider rig_controller/test rig_web/test wave_probe/test` | all pass (440 on 2026-12-07) |
 | S2 | laptop | the C++ | `cd ~/ros_ws && colcon build --packages-up-to rig_controller && colcon test --packages-select rig_controller mgate5101_driver linmot_serial_driver && colcon test-result --verbose` | `0 errors, 0 failures` |
-| S3 | laptop | branches | `git branch -a --no-merged master` | only branches with an open item here (B1, B2, B4–B6, `feat-carriage` if kept) |
+| S3 | laptop | branches | `git branch -a --no-merged master` | only branches with an open item here (B2, B4–B6, `feat-carriage` if kept) |
 | S4 | laptop | the analysis chain, end to end | `transfer_function` on `~/wave_sessions/2026-12-04_check5` (both instruments, play a) with today's code | WP1 1.003 / probe 0.983 at 1.0 s, as recorded in [rig_test_2026-12-04.md](rig_tests/rig_test_2026-12-04.md) |
 | S5 | both Pis | what is deployed | `git -C ~/ros_ws/src/hydrolab_rigs describe --always --dirty --exclude='*'` and `git status -s` | the commit on `master` that passed S1–S2, not `-dirty`, no stash |
 | S6 | RPi5 | the journal since the last check | `journalctl -u wavemaker@ladertanken -u oscillator@ladertanken --since <date> \| grep -E 'No Soft stop\|No page acknowledged\|Driver fault\|ERROR'` | each line explained by an item above |
@@ -229,10 +224,11 @@ Newest first; the item's full text is in the commit named, or in `git show 97e32
 items removed on 2026-12-07.
 
 - **2026-12-08:** B1's rig check, `controller_fixes` at `2ef9466` on the RPi5
-  ([controller_fixes_sketch.md](sketches/controller_fixes_sketch.md), section 5): 36 at start-up
+  (controller_fixes_sketch.md, section 5): 36 at start-up
   and 30 min idle; 29: `systemctl stop` at full speed, `Drive disabled in 0.04 s` (already still
   after the cancel's `halt()`), 3000 ms stays; 31: `stop_wave` and the page's Stop cancel a
-  running wave; 55: the vertical's `Drive status` in `mm` and `10 mm/min`. Merge left (B1).
+  running wave; 55: the vertical's `Drive status` in `mm` and `10 mm/min`. Merged into `master`,
+  the RPi5 on `master`; the sketch retired (`git show fbb1d96:sketches/controller_fixes_sketch.md`).
 - **2026-12-08:** the rig test of 2026-12-07 passed (probe / table 0.998, WP1 0.985, probe vs WP1
   1.014 against "within a few %"; [rig_test_2026-12-07.md](rig_tests/rig_test_2026-12-07.md), WP1
   in COMMISSIONING.md). 72: `probe_calibration` with `--discard-step` (`b98cac3`), sketch retired

@@ -1,13 +1,13 @@
 # Sketch: the open TODO items that had no sketch
 
 What to code (or decide) for each open item in [TODO.md](../TODO.md) that had no design yet, and
-why. Items 29, 30, 31, 32 and 36 are in [controller_fixes_sketch.md](controller_fixes_sketch.md),
+why. Items 29, 30, 31, 32 and 36 were in controller_fixes_sketch.md (retired, `git show fbb1d96:sketches/controller_fixes_sketch.md`),
 54 in [oscillator_centre_sketch.md](oscillator_centre_sketch.md), and the long-term part of 43 in
 [gain_estimation_sketch.md](gain_estimation_sketch.md).
 
 **Status (2026-12-08):** open: 19, 49, 52, 60, 61, 65, and 58's later part (CI). 56, 55 and 45
-are coded on `controller_fixes` (`969955b`), with their tests; their rig check is TODO B1's (56 is
-now watch only, TODO P5). **Next:** 61, after `controller_fixes` is merged. 61, 60 and 52 have no
+are done: rig-checked with B1 and merged into `master` 2026-12-08 (56 is watch only, TODO P5).
+**Next:** 61. 61, 60 and 52 have no
 code blocks yet (60 and 52 are Claude's). The done items' sections (57–59, 62–64, 66, 67; 59 and
 66 passed on the rig on 2026-12-03) are in `git show 80f4ed1:remaining_items_sketch.md`.
 

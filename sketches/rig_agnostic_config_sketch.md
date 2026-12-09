@@ -1,7 +1,6 @@
 # Sketch: rig-agnostic configuration (TODO *Rig-agnostic configuration*)
 
-**Status (2026-12-07):** not started; after B1 is merged (both change `controller_node.cpp`'s
-configure checks). **Next:** check *Today* against the code (written 2026-10-28), then step 1.
+**Status (2026-12-08):** not started; B1 is merged (2026-12-08), so it can start on `master`. **Next:** check *Today* against the code (written 2026-10-28), then step 1.
 Moved from TODO.md's *Planned features* on 2026-12-07.
 
 Make adding a rig (a future carriage, or others) a matter of one yaml file, plus an `Actuator`

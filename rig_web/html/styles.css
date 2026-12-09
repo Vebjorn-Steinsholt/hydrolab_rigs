@@ -11,6 +11,7 @@
   --warn: #b26a00;
   --setpoint: #1f6feb;
   --position: #e8590c;
+  --probe: #0b8a73;
   --grid: #e6e8ec;
 }
 
@@ -28,6 +29,7 @@
     --warn: #ffa726;
     --setpoint: #4c8dff;
     --position: #ff8a3d;
+    --probe: #38c9ad;
     --grid: #2a2e35;
   }
 }
@@ -136,9 +138,19 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 .swatch { display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; }
 .swatch.setpoint { background: var(--setpoint); }
 .swatch.position { background: var(--position); }
+.swatch.probe { background: var(--probe); }
+.swatch.target { background: repeating-linear-gradient(90deg, var(--setpoint) 0 4px, transparent 4px 7px); }
 
 canvas { width: 100%; display: block; }
 
+.surface-card { margin-top: 12px; }
+.surface-card[hidden] { display: none; }
+/* Full width: at the canvas's own aspect ratio it would be about 800 px high. */
+#surfacePlot { height: 220px; }
+.zero-row { align-items: flex-end; }
+.zero-row label { display: grid; gap: 4px; }
+.zero-row input { width: 10rem; }
+.zero-note { align-self: flex-end; padding-bottom: 9px; }  /* level with the button's text */
 .log-card { margin-top: 12px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .card-head h2 { margin: 0; }

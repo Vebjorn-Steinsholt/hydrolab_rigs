@@ -13,6 +13,12 @@ freezes or the network drops, the heartbeat stops and the bridge stops the wave.
 
 Every open page counts: the wave keeps running while any one of them is alive.
 
+For a wavemaker the page has a second plot, the water surface: the probe's surface_elevation
+(published only after the probe's zero) and, while the bridge runs a wave, lines at +-H/2 of the
+height it started with. play_dat's waves have no height here: only the probe is drawn then.
+Its Zero probe button sets the probe's air_temp_c to the air temperature typed next to it, then
+calls the probe's zero_measurement (10 s of still water); refused while the bridge runs a wave.
+
 The page also shows the log of every node in the wavemaker's namespace (controller, bridge,
 lifecycle manager, this server), read from /rosout.
 
@@ -41,22 +47,29 @@ import time
 
 from ament_index_python.packages import get_package_share_directory
 from nav2_msgs.srv import ManageLifecycleNodes
-from rcl_interfaces.msg import Log
+from rcl_interfaces.msg import Log, Parameter, ParameterType, ParameterValue
+from rcl_interfaces.srv import SetParameters
 import rclpy
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from rig_interfaces.srv import ReturnToUpright
 from std_msgs.msg import Bool, Float64, String
+from wave_probe_interfaces.msg import SurfaceElevation
+from wave_probe_interfaces.srv import ZeroMeasurement
 
 ACK_TIMEOUT_S = 0.5      # a page is alive while it acknowledged an event this recently
 HEARTBEAT_PERIOD_S = 0.1
 HEARTBEAT_LATE_S = 0.3   # a heartbeat tick this late means this process stalled; logged
 EVENT_PERIOD_S = 0.1     # how often the page gets an update
-PLOT_WINDOW_S = 30.0     # setpoint and position history kept for the plot
+PLOT_WINDOW_S = 30.0     # setpoint, position and probe history kept for the plots
 START_DELAY_S = 0.3      # between sending height/period and start
 START_CHECK_S = 2.0      # how long to wait for the bridge's "Starting wave" message
 RETURN_TIMEOUT_S = 60.0
+ZERO_DURATION_S = 10.0   # the probe's zero: averaged over this long, as in wave_probe/README.md
+ZERO_MARGIN_S = 5.0      # on top of the duration, for the probe's reply over the network
+PROBE_NODE = 'wave_probe_node'  # the probe's node, in the wavemaker's namespace
+PARAMETER_TIMEOUT_S = 3.0
 SHUTDOWN_TIMEOUT_S = 15.0  # for the lifecycle manager's SHUTDOWN after the idle timeout
 EXIT_DELAY_S = 2.0       # lets open pages show the auto-stop notice before the server exits
 ACTIVE_STATES = ('starting', 'running', 'stopping')  # bridge states that count as a running wave
@@ -74,6 +87,7 @@ RIG_TEXTS = {
         'plot_note': 'metres at the flap top, last 20 s',
         'return_button': 'Return to upright',
         'returning': 'Returning to upright…',
+        'surface_card': True,  # the probe's plot: only the wavemaker has a probe
     },
     'oscillator': {
         'machine': 'oscillator',
@@ -87,6 +101,7 @@ RIG_TEXTS = {
         'plot_note': 'slide position in metres, last 20 s',
         'return_button': 'Go to centre',
         'returning': 'Going to centre…',
+        'surface_card': False,
     },
 }
 LOG_HISTORY = 300        # log lines kept for pages that connect later
@@ -173,6 +188,12 @@ class WebNode(Node):
             Float64, f'{rig}_setpoint', lambda msg: self._on_sample('setpoint', msg), 10)
         self.create_subscription(
             Float64, f'{rig}_position', lambda msg: self._on_sample('position', msg), 10)
+        if self.texts['surface_card']:
+            # From the probe's Pi (wave_probe_node, reliable): only after its zero, NaN for a
+            # line without a valid echo.
+            self.create_subscription(
+                SurfaceElevation, 'surface_elevation', self._on_surface,
+                QoSProfile(depth=100, reliability=ReliabilityPolicy.RELIABLE))
         # Matches the /rosout publishers (reliable, transient local), so a page opened just after
         # the controller starts still gets its configure and activate lines.
         rosout_qos = QoSProfile(
@@ -180,6 +201,11 @@ class WebNode(Node):
             durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(Log, '/rosout', self._on_log, rosout_qos)
         self._return_client = self.create_client(ReturnToUpright, 'return_to_upright')
+        self._zero_client = self._probe_parameters = None
+        if self.texts['surface_card']:
+            self._zero_client = self.create_client(ZeroMeasurement, 'zero_measurement')
+            self._probe_parameters = self.create_client(
+                SetParameters, f'{PROBE_NODE}/set_parameters')
         self._manager_client = self.create_client(
             ManageLifecycleNodes, 'lifecycle_manager/manage_nodes')
         self.create_timer(HEARTBEAT_PERIOD_S, self._send_heartbeat)
@@ -201,16 +227,25 @@ class WebNode(Node):
                 self._started_with = (
                     self._message_count, float(match.group(1)), float(match.group(2)))
 
+    def _on_surface(self, msg):
+        # NaN is not JSON: None, which the page draws as a break in the line.
+        value = msg.surface_elevation
+        self._add_sample('probe', value if math.isfinite(value) else None)
+
     def _on_sample(self, kind, msg):
-        now = self._now()
         with self._lock:
             if kind == 'setpoint':
                 # The controller publishes setpoints only while it moves the paddle, for any
                 # goal (bridge or play_dat) or a return to upright: that is activity.
                 self._last_activity = time.monotonic()
                 self._idle_warned = False
+        self._add_sample(kind, msg.data)
+
+    def _add_sample(self, kind, value):
+        now = self._now()
+        with self._lock:
             self._sample_count += 1
-            self._samples.append((self._sample_count, now, kind, msg.data))
+            self._samples.append((self._sample_count, now, kind, value))
             while self._samples and self._samples[0][1] < now - PLOT_WINDOW_S:
                 self._samples.popleft()
 
@@ -345,6 +380,10 @@ class WebNode(Node):
                     idle_stop_in = max(remaining, 0.0)
             samples = [[t, kind, value] for index, t, kind, value in self._samples
                        if index > after_sample]
+            # The height the bridge's running wave started with, for the water surface plot.
+            wave_height = None
+            if self._state in ACTIVE_STATES and self._started_with:
+                wave_height = self._started_with[1]
             logs = [entry for index, entry in self._logs if index > after_log]
             update = {
                 'namespace': self.get_namespace(),
@@ -355,6 +394,7 @@ class WebNode(Node):
                 'idle_timeout': self._idle_timeout,
                 'idle_stop_in': idle_stop_in,
                 'samples': samples,
+                'wave_height': wave_height,
                 'logs': logs,
             }
             return update, self._sample_count, self._log_count
@@ -432,6 +472,45 @@ class WebNode(Node):
         return response.status == ReturnToUpright.Response.SUCCESS, text
 
 
+    def zero_probe(self, air_temp_c):
+        if self._zero_client is None:
+            return False, f"The {self.texts['machine']} has no probe."
+        with self._lock:
+            state = self._state
+        if state in ACTIVE_STATES:
+            return False, 'Stop the wave first: the zero needs still water.'
+        if not (self._zero_client.wait_for_service(timeout_sec=1.0) and
+                self._probe_parameters.wait_for_service(timeout_sec=1.0)):
+            return False, 'The probe does not answer: is probe@ running on its Pi?'
+        # The temperature first: the zero is a range, and the range depends on it.
+        ok, message = self._set_air_temp(air_temp_c)
+        if not ok:
+            return False, message
+        request = ZeroMeasurement.Request(duration=ZERO_DURATION_S)
+        done = threading.Event()
+        future = self._zero_client.call_async(request)
+        future.add_done_callback(lambda _: done.set())
+        if not done.wait(ZERO_DURATION_S + ZERO_MARGIN_S):
+            return False, 'No reply from the probe.'
+        response = future.result()
+        # The probe's own message: the zero, std and samples, or why it refused.
+        return response.success, f'{message}; {response.message}'
+
+    def _set_air_temp(self, air_temp_c):
+        value = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=air_temp_c)
+        request = SetParameters.Request(parameters=[Parameter(name='air_temp_c', value=value)])
+        done = threading.Event()
+        future = self._probe_parameters.call_async(request)
+        future.add_done_callback(lambda _: done.set())
+        if not done.wait(PARAMETER_TIMEOUT_S):
+            return False, 'No reply from the probe to the air temperature.'
+        result = future.result().results[0]
+        if not result.successful:
+            # The probe's reason, e.g. its range of -10 to 50 °C; the zero is not taken.
+            return False, f'Air temperature refused: {result.reason}'
+        return True, f'air_temp_c {air_temp_c:g} °C'
+
+
 def make_handler(node, html_dir):
 
     class Handler(BaseHTTPRequestHandler):
@@ -491,6 +570,16 @@ def make_handler(node, html_dir):
                 self._json(*node.keep_running())
             elif self.path == '/api/return':
                 self._json(*node.return_to_upright())
+            elif self.path == '/api/zero':
+                try:
+                    air_temp_c = float(json.loads(raw)['air_temp_c'])
+                except (KeyError, TypeError, ValueError):
+                    self._json(False, 'Send air_temp_c as a number.')
+                    return
+                if not math.isfinite(air_temp_c):
+                    self._json(False, 'The air temperature must be a number.')
+                    return
+                self._json(*node.zero_probe(air_temp_c))
             else:
                 self._send(HTTPStatus.NOT_FOUND, b'Not found', 'text/plain')
 
