@@ -71,17 +71,12 @@ in [Done](#done).
   or `rsync`); the laptop reads from there.
   **Done when:** one session's `.bin` and bags reach the laptop through the share alone, and the
   setup is in [windows/README.md](windows/README.md).
-- [ ] **77. Rig check: the probe as a service on the RPi4.** (yours; rig)
-  **Next:** install `probe@.service` and `probe.sh` on the RPi4
-  ([wave_probe_sketch.md](sketches/wave_probe_sketch.md), item 2), then reboot it.
-  **Done when:** after the reboot, `surface_elevation` publishes at 20 Hz in
-  `/wavemakers/ladertanken` with no shell open.
 - [ ] **78. The probe's checks before it runs unattended.** (yours; rig)
   **Next:** [wave_probe_sketch.md](sketches/wave_probe_sketch.md), item 4: unplug and reset
   (with the service), an hour's soak, the clocks over 1 h, the latency floor (`gpiomon`).
   **Done when:** each passes as written there.
-- [ ] **B6. The probe's stamp creep (~0.1 ms/min, on one clock).** (yours; laptop) After 77 and
-  78. Needed for phase, not for the gain.
+- [ ] **B6. The probe's stamp creep (~0.1 ms/min, on one clock).** (yours; laptop) After 78.
+  Needed for phase, not for the gain.
   **Next:** log the raw (`t_send`, arrival) pairs behind a parameter that is off by default, and
   replay `ClockFit` offline ([wave_probe_sketch.md](sketches/wave_probe_sketch.md), item 3).
 - [ ] **Record the probe's limits where it is used.** (Claude's)
@@ -223,6 +218,11 @@ New tests that would catch the problems of the last two months earlier. Claude's
 Newest first; the item's full text is in the commit named, or in `git show 97e32cf:TODO.md` for
 items removed on 2026-12-07.
 
+- **2026-12-09:** 77, the probe as a service on the RPi4: `probe@WP` enabled, with
+  `/etc/default/probe` (`ROS_DOMAIN_ID`, `WAVEMAKER`; `AIR_TEMP_C` left unset, set per session);
+  after a reboot, `surface_elevation` at 20 Hz in `/wavemakers/ladertanken` without logging in.
+  The wavemaker page's *Water surface* plot, air temperature and **Zero probe** tested on the
+  RPi5 the same day.
 - **2026-12-08:** B1's rig check, `controller_fixes` at `2ef9466` on the RPi5
   (controller_fixes_sketch.md, section 5): 36 at start-up
   and 30 min idle; 29: `systemctl stop` at full speed, `Drive disabled in 0.04 s` (already still
