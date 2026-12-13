@@ -5,10 +5,11 @@ why. Items 29, 30, 31, 32 and 36 were in controller_fixes_sketch.md (retired, `g
 54 in [oscillator_centre_sketch.md](oscillator_centre_sketch.md), and the long-term part of 43 in
 [gain_estimation_sketch.md](gain_estimation_sketch.md).
 
-**Status (2026-12-08):** open: 19, 49, 52, 60, 61, 65, and 58's later part (CI). 56, 55 and 45
+**Status (2026-12-12):** open: 19, 49, 52, 60, 61, 65, 80, and 58's later part (CI); 61 is
+sketched in [controller_node_split_sketch.md](controller_node_split_sketch.md). 56, 55 and 45
 are done: rig-checked with B1 and merged into `master` 2026-12-08 (56 is watch only, TODO P5).
-**Next:** 61. 61, 60 and 52 have no
-code blocks yet (60 and 52 are Claude's). The done items' sections (57–59, 62–64, 66, 67; 59 and
+**Next:** 80 (small, and independent of the rest), then 61. 60 and 52 have
+no code blocks yet (both are Claude's). The done items' sections (57–59, 62–64, 66, 67; 59 and
 66 passed on the rig on 2026-12-03) are in `git show 80f4ed1:remaining_items_sketch.md`.
 
 **No sketch, on purpose:**
@@ -23,8 +24,9 @@ code blocks yet (60 and 52 are Claude's). The done items' sections (57–59, 62�
 
 ## Order
 
-1. **61** after `controller_fixes` is merged, so the move doesn't conflict with it.
-2. The rest when convenient.
+1. **80**: small, and touches only `rpi/run.sh` and its tests.
+2. **61**: `controller_fixes` is merged and 75 gates the C++, so it can start.
+3. The rest when convenient.
 
 ## 58, later: CI
 
@@ -112,30 +114,82 @@ two rigs don't each copy a launch file.
 
 ## 61. Split `controller_node.cpp`
 
-**Problem.** 1483 lines. `on_configure()` alone is about 490 lines, mostly reading and checking
-parameters. The test includes the `.cpp` with `main` renamed
-(`#define main controller_node_main`).
+Sketched in [controller_node_split_sketch.md](controller_node_split_sketch.md) (2026-12-12),
+which replaces the plan that was here (`git show 73e1744:sketches/remaining_items_sketch.md`).
 
-**Decision: extract the two pieces with their own logic, not a mechanical split.**
-1. **`controller_config.{hpp,cpp}`.** A `ControllerConfig` struct and
-   `ControllerConfig read_config(rclcpp_lifecycle::LifecycleNode &)`, holding everything
-   `on_configure()` reads and validates, and throwing `std::invalid_argument` with today's
-   messages. `on_configure()` already catches that and returns `FAILURE`, so the behaviour stays
-   the same. `on_configure()` shrinks to "read config, build the actuator, create the
-   interfaces". The parameter checks can then be tested without a lifecycle.
-2. **`soft_stop_monitor.{hpp,cpp}`.** The subscription, its callback group, the liveness check
-   and the logs from 36 and 56, behind `bool active() const`, `void check()` and
-   `void reset()`. That is the safety-relevant part, and it becomes small enough to review on
-   its own.
-3. The goal execution stays in the node. It shares too much state (`goal_mutex_`, the worker)
-   to move without changing behaviour.
+## 80. `run.sh` refuses a `-dirty` tree
 
-**Changes.** The new files are added to the `controller_node` executable and the
-`test_controller_node` target in `rig_controller/CMakeLists.txt`. The test keeps including
-`controller_node.cpp`.
+**Status (2026-12-12):** decided yes; sketched. **Next:** the change to `rpi/run.sh` (yours), then
+the tests (Claude's), committed together: the tests fail without the change, and the hook runs
+them.
 
-**Test.** All existing gtests pass unchanged. New: `test_controller_config.cpp`, one case per
-rejected parameter, moved from `test_controller_node.cpp` where they exist there today.
+**Problem.** The RPi5 ran `4728d8e-dirty` on 2026-12-03. A record then names a commit that
+isn't what ran, so a result can't be traced back to its code. `run.sh` logs the commit
+(line 34) but starts anyway. Per-session values no longer need a tracked edit: `WATER_DEPTH` and
+the oscillator's centre (54) come from `/etc/default/`.
+
+**What changes for the user.** With local changes on the Pi, the service doesn't start. The
+journal says why:
+
+```
+hydrolab_rigs 4728d8e-dirty: refusing to start; commit or stash the changes (git status)
+```
+
+Both rig units have `Restart=no` (`rpi/wavemaker@.service:24`, `rpi/oscillator@.service:25`), so
+the refusal shows once and the unit stays failed, with no restart loop.
+
+**Decisions.**
+1. **Refuse `unknown` too** (recommended). `unknown` means no repository or no git: no commit can
+   be named either. On a Pi it never happens in normal use.
+2. **No way to skip the check** (recommended). A skip variable left set in `/etc/default/` would
+   switch the check off for good. At the rig, `git stash` (and `git stash pop` afterwards) or a
+   commit on a branch does the same job and leaves a record.
+3. **Untracked files don't count.** That is how `--dirty` already works. A new file isn't part of
+   the build unless something tracked uses it, and that change shows as dirty.
+4. **`run.sh` only.** `rpi/probe.sh:20` logs the same line, but the probe moves nothing, and its
+   data carries the wavemaker's record. Change it later if the probe's own commit matters (78).
+5. **Check before sourcing ROS.** This fails fast, and it fails before line 10 writes the
+   oscillator's runtime file, so `refuse_if_busy.sh` sees nothing.
+
+**Changes.** `rpi/run.sh`.
+- After line 5 (the `ROS_DOMAIN_ID` check), before the `#Which oscillator runs` comment:
+
+```bash
+# What runs must be a commit (TODO 80): a tree with local changes, or none, names no tested code.
+repo="$HOME/ros_ws/src/hydrolab_rigs"
+commit=$(git -C "$repo" describe --always --dirty --exclude='*' 2>/dev/null) || commit=unknown
+if [[ $commit == unknown || $commit == *-dirty ]]; then
+  echo "hydrolab_rigs $commit: refusing to start; commit or stash the changes (git status)" >&2
+  exit 1
+fi
+```
+
+- Line 34 → the value from above, so it is the same commit as the one checked:
+
+```bash
+echo "hydrolab_rigs $commit"
+```
+
+**Tests** (Claude's), in `rig_controller/test/test_oscillator_centre.py`, *rpi/run.sh*
+(line 109):
+- The `run` fixture (114–142) makes `tmp_path/ros_ws/src/hydrolab_rigs` a git repository with
+  one commit (`git -c user.name=t -c user.email=t@t commit`). The commit assertion at line 136
+  then expects `hydrolab_rigs <its short hash>` instead of `hydrolab_rigs unknown`.
+- New: a changed tracked file is refused (exit 1, the message on stderr, no `ros2 launch`); a
+  staged change is refused too; an untracked file is not; and no repository is refused, with
+  `unknown`.
+- The six existing tests stay as they are.
+
+**Docs.** `rpi/README.md`:
+- *Which code ran* (line 193): local changes now stop the start; the `-dirty` mention goes.
+- *Update* (line 104): before a `git pull`, `git status` must be clean.
+
+**Check on the rig**, on both Pis before the change is pulled:
+1. Check `git status` first. A Pi with local changes won't start after the pull, so commit them
+   to a branch or stash them first.
+2. After the pull and a restart, the journal shows `hydrolab_rigs <hash>`, with no `-dirty`.
+3. Make a whitespace change in a tracked file and restart: the unit fails with the refusal, and
+   nothing moves. `git checkout -- <file>`, restart: it runs.
 
 ## 60. The MGate driver's `test_driver` (corrected)
 

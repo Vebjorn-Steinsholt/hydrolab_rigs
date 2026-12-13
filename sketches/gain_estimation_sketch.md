@@ -5,26 +5,30 @@ from occasional calibrations, and why. This is a long-term plan. Stage 0 works w
 today. Stage 1 needs a wave probe that publishes on a ROS topic:
 [wave_probe_sketch.md](wave_probe_sketch.md).
 
-**Status (2026-12-07):** not started. **Next:** Claude checks it against today's
-`transfer_function` (written 2026-11-18; TODO 68–70 changed `analyse` since), then *Changes*
-1–2 on branch `gain-model` (TODO 79). None of the changes below are in the code; the run's
-`.txt` already records depth, kind and probe distance, as free text (change 1).
+**Status (2026-12-13):** not started; checked against the code on 2026-12-13 (`73e1744`, see
+*Checked 2026-12-13* at the end). **Next:** *Changes* 1–2 on branch `gain-model` (TODO 79), then
+*Check on the data* 1 on the work laptop (`~/wave_sessions` is not on this one). None of the
+changes below are in the code; the run's `.txt` already records depth, kind, probe and probe
+distance, as free text (change 1).
 
-Line numbers are as of `master` on 2026-11-18 (`9ac7b46`).
+Line numbers are as of `master` on 2026-12-13 (`73e1744`).
 
 ## Problem
 
-The gain table in `wavemakers.yaml` (`wavemaker_transfer_gain_periods/values`, lines 62-63)
-gives one value per period, each from a single run:
+The gain table in `wavemakers.yaml` (`wavemaker_transfer_gain_periods/values`, lines 69–70)
+is the table of 2026-12-01 (COMMISSIONING.md line 831). Each value comes from the runs of one
+afternoon, combined by hand, and the yaml comment names each value's source:
 
-- The 2026-11-13 values come from item38 run 3 alone, with ±0.05-0.10 at 1.4, 1.5 and 1.8 s.
-  The one exception is 0.8 s. It was set to 0.99 by hand on 2026-11-17, from the regular checks,
-  because item38 run 3 gave 1.08.
+- The table before it (2026-11-13) came from item38 run 3 alone, with ±0.05–0.10 at 1.4, 1.5
+  and 1.8 s, and 0.8 s set by hand. It was ~6 % low throughout, because WP1 read 6.2 % low; no
+  single run could show that.
 - Before the 2026-11-13 recalibration, two runs at 1.5 s disagreed (0.75 against 0.78), and
   there was no way to combine them.
-- Each new measurement replaces the old value, by hand, instead of adding to it.
-- Nothing notices when the tank drifts away from the table. The WP1 channel scaled 0.03981
-  instead of 0.0229 m/V was only found by checking by hand (COMMISSIONING.md line 327).
+- Each new measurement replaces the old value, by hand, instead of adding to it. The checks
+  since (12-03, 12-04, 12-07: measured / table 0.98–1.00) are read once and dropped.
+- Nothing notices when the tank or a probe drifts away from the table. Both WP1 errors were
+  found by checking by hand: its channel scaled 0.03981 instead of 0.0229 m/V (line 830), and
+  its 6.2 % low reading (line 831).
 
 Every run played with a probe in the tank is a measurement of the same function. Pooling them
 gives one smooth curve with an error bar at each period, which tightens with every run and flags
@@ -35,7 +39,7 @@ a run that disagrees with it.
 Stage 0, offline, from today's `transfer_function` outputs:
 
 ```bash
-ros2 run rig_controller gain_model ladertanken --add item38_run3_tf.csv --depth-m 0.98
+ros2 run rig_controller gain_model ladertanken --add ~/wave_sessions/2026-12-01_check3/r2_tf.csv
 ros2 run rig_controller gain_model ladertanken --table
 ```
 
@@ -86,16 +90,24 @@ print the same table.
    (a P-spline) keeps the curve smooth between knots.
 5. **Use the raw bins, with honest errors.**
    - From irregular runs, use `gain_raw` with σ = g · ε (Bendat & Piersol, `frf` at
-     `transfer_function.py:399`), not the smoothed `gain`. Smoothed bins are correlated, so their
+     `transfer_function.py:450`), not the smoothed `gain`. Smoothed bins are correlated, so their
      errors would be counted several times.
    - Hann-windowed Welch bins also leak into their neighbours. Take every second bin, or inflate
      σ by √1.5.
    - Regular runs give one row at their period, from the same columns.
-6. **A floor on each run's error.** Probe scaling, depth and position errors are common to a
-   whole run and don't average down with more bins. Each run gets an extra σ of 1 %, shared by
-   all its rows. Without this, ten irregular runs would claim ±0.1 % while being 5 % off from one
-   probe scaling. Implement it by giving each run one extra parameter for its common offset, in
-   log g, with a 1 % prior.
+6. **A floor on each run's error, by probe.** Probe scaling, depth and position errors are
+   common to a whole run and don't average down with more bins. Each run gets one extra
+   parameter for its common offset, in log g, with a prior σ by probe. Without this, ten
+   irregular runs would claim ±0.1 % while being 5 % off from one probe scaling.
+   - **1 %** for the HC-SR04 (no calibration; 0.978, 0.984 and about 0.99 at 1.0 s on 12-03,
+     12-04 and 12-01) and for WP1 calibrated at the height it measures (from 12-07).
+   - **3 %** for WP1 from 12-01 to 12-04: it is curved (6 % in slope over 13 cm), and its
+     calibration then was taken at another height each day (0.993, 0.966, 1.003;
+     rig_test_2026-12-04.md, *Reading*).
+   - Runs before 12-01 are left out (WP1 6.2 % low; TODO *43's leftover*).
+10. **Rows carry their probe, and the HC-SR04 only adds 1.0–1.8 s.** Below 1.0 s it reads
+    3–6 % above WP1 (12-04; [wave_probe_sketch.md](wave_probe_sketch.md), section 5).
+    `gain_model` drops its rows outside that range when adding, and says so.
 7. **New runs that disagree are flagged, not silently pooled.** A run whose mean residual
    against the model is above 3σ (combined) is not added unless `--accept` is passed. It prints
    which bins disagree. That catches channel scaling, a wrong depth or a moved probe on the first
@@ -111,7 +123,8 @@ print the same table.
 
 ## Changes
 
-1. **`rig_controller/src/transfer_function.py`.** In `gain_cols` (line 659), also write the
+1. **`rig_controller/src/transfer_function.py`.** In `gain_cols` (line 727, inside
+   `analyse()`), also write the
    raw error, and the run's facts that the model needs into the CSV, or into the `.txt` that
    goes with it. Take the error from `frf_.eps`, the Bendat & Piersol error, and not from the
    timeline's `eps` (clock drift), which shares the name:
@@ -122,18 +135,25 @@ print the same table.
            f'{name}_err': (g_s * smooth(frf_.eps, ok, n_smooth) / np.sqrt(n_smooth))[ok]}
    ```
 
-   The `.txt` from `write_record` (line 495) already has the depth, kind and probe distance, as
-   free-text lines (`water depth`, `motion file`, `record`, lines 688-692). Add the geometry
-   hash. Then either give these facts fixed `key value` lines that `gain_model` can parse, or
-   write them as columns in the CSV. `gain_model` reads them from there, so `--depth-m` above is
-   only a fallback.
+   The `.txt` from `write_record` (line 546) already has the depth, kind, probe, its scale and
+   distance, as free-text lines (`water depth`, `motion file`, `record`, built in `info` at lines
+   756–761). It lacks two things the model needs:
+   - **the geometry hash** (decision 3), from `wm` (`load_wavemaker`, line 607);
+   - **the date the run was recorded.** `generated` is the date of the analysis, and neither
+     catman record nor the run table carries the date. Take it from the session folder's name
+     (`2026-12-01_check3`), with `--recorded <date>` on `gain_model --add` when the folder
+     has another name. The date orders runs for the forgetting factor (decision 3).
+
+   Then either give these facts fixed `key value` lines that `gain_model` can parse, or write
+   them as columns in the CSV (recommended: the rows then stand alone). `gain_model` reads them
+   from there, so `--depth-m` above is only a fallback.
 
 2. **`rig_controller/src/gain_model.py` (new).** The model file is
    `~/wave_sessions/gain_model_<wavemaker>.csv`, one row per measurement:
 
    ```text
-   run_id, date, geometry, depth_m, kind, quantity, f_hz, g, sigma
-   2026-11-05_item38_r3, 2026-11-05, 3f9a1c, 0.98, irregular, gain, 0.833, 1.137, 0.021
+   run_id, date, geometry, depth_m, kind, probe, quantity, f_hz, g, sigma
+   2026-12-01_check3_r2, 2026-12-01, 3f9a1c, 1.0, irregular, WP1, gain, 0.833, 1.187, 0.021
    ```
 
    The fit:
@@ -169,16 +189,16 @@ print the same table.
 3. **Stage 1: `rig_controller/src/probe_gain.py` (new; needs a probe on a topic).** A node that,
    for each goal, collects the commanded setpoint and the probe's η, and produces the same rows
    as `transfer_function`. It adds them with `gain_model`'s functions, flags included.
-   - **The command** comes from `<rig>_setpoint`, published at `controller_node.cpp:1344`. It is
+   - **The command** comes from `<rig>_setpoint`, published at `controller_node.cpp:1357`. It is
      `std_msgs/Float64` with no stamp, so add a stamped `rig_interfaces/msg/Setpoint.msg`
      (header, setpoint, position) published next to it in the same loop.
    - **The goal** comes from a new latched topic `<rig>_goal`, published by the controller,
      since it is the only node that sees every goal, whoever sent it. Today no topic carries
      the goal: the web page's `period` and `height` are unstamped `Float64`s and reach only the
      bridge, and `play_dat` sends only `positions` and `sample_interval`
-     (`play_dat.py:338`), so a file's periods exist only in its run table.
+     (`play_dat.py:423`), so a file's periods exist only in its run table.
      - **`rig_interfaces/msg/Goal.msg` (new):** `std_msgs/Header header` (stamped when
-       `execute_goal` starts, `controller_node.cpp:1235`), `string kind` (`regular` or
+       `execute_goal` starts, `controller_node.cpp:1242`), `string kind` (`regular` or
        `positions`), `float64 height`, `float64 period`, `float64 sample_interval`,
        `uint32 n_positions`, `string source`.
      - **`MoveRig.action` gains `string source`** in the goal, left empty by old clients.
@@ -213,21 +233,23 @@ print the same table.
      `transfer_function.frf` on the setpoint and η, resampled onto one time base.
 
    **The probe** is the HC-SR04 on the RPi4 ([wave_probe_sketch.md](wave_probe_sketch.md)).
-   Before each goal the node calls `/wavemakers/<pi>/zero_measurement` with `duration` =
-   `STILL_S`, then reads η from `/wavemakers/<pi>/surface_elevation` (the node's zero service,
-   in the code). A refused zero
-   (water not still, or too many dropouts) rejects the goal, as `check_still` does.
+   Before each goal the node calls `/wavemakers/<wavemaker>/zero_measurement` with `duration` =
+   `STILL_S`, then reads η from `/wavemakers/<wavemaker>/surface_elevation` (the node's zero
+   service, in the code). A refused zero (water not still, or too many dropouts) rejects the
+   goal, as `check_still` does.
 
    **Clocks.** The probe's stamps come from the RPi4, kept to the RPi5 by chrony (the probe
-   sketch's decision 6), and need not agree exactly. A constant offset only rotates
-   the phase of S_uy, so |H1| and the gain are unchanged, as long as the offset is small against
-   a segment (`segment_s`). The node still logs the offset it finds by cross-correlation, as
-   `offset_from_envelopes` does, and refuses a goal when the offset jumps between goals.
+   sketch's decision 6), and need not agree exactly. A constant offset only rotates the phase of
+   S_uy, so |H1| and the gain are unchanged, as long as the offset is small against a segment
+   (`segment_s`). The node still logs the offset it finds by cross-correlation, as
+   `anchor_from_envelopes` (`transfer_function.py:226`) does, and refuses a goal when the offset
+   jumps between goals.
 
    **The window** is the same as `transfer_function` uses: after the ramp and the front's travel
-   `x / c_g`, and before the beach reflection `(2 L − x) / c_g` (COMMISSIONING.md line 447). That
-   needs `beach_distance_m` as a parameter. Reuse `group_velocity` (`transfer_function.py:130`),
-   moved to `motion_files.py` so a node doesn't import an analysis script.
+   `x / c_g`, and before the beach reflection `(2 L − x) / c_g` (COMMISSIONING.md lines
+   966–967). That needs `beach_distance_m` as a parameter. Reuse `group_velocity`
+   (`transfer_function.py:148`), moved to `motion_files.py` (`rig_controller/src/`) so a node
+   doesn't import an analysis script.
 
    **Rejects** follow `transfer_function`: `check_still` before the goal, coherence below
    `COHERENCE_MIN`, more than 10 % probe dropouts (`nan` on `surface_elevation`, or gaps over 3
@@ -262,23 +284,27 @@ print the same table.
     same data.
   - The RLS with λ = 1 equals the batch fit.
   - A constant clock offset of 0.3 s leaves the irregular gain unchanged to 0.1 %.
-- README: a section *The gain model*. In [TODO.md](../TODO.md), point at this sketch from
-  *Planned features* (done 2026-11-14).
+- The data from check 1 below, trimmed, is a fixture like T2's (TODO *Tests to add*): the
+  model from the 2026-12-01 runs must stay within its ± of the committed table.
+- LAB_PERSONNEL.md: a section *The gain model*, next to *Transfer gain from a run*.
 
 ## Check on the data / rig
 
-1. **Stage 0 on what exists.** Add item38 run 3 (2026-11-05), then the 2026-11-17 check
-   (`check2`), then 2026-11-18 (`check3`, TODO 43), all at 1.0 m. Analyse each one with the
-   timeline from `88363ba`. Leave out 2026-11-13: it needed `--offset-s` and a hand-corrected WP1.
-   Expected:
-   - The model agrees with the table to its scatter at 0.9–1.3 s and 1.6 s.
-   - It narrows the ±0.05–0.10 at 1.4, 1.5 and 1.8 s.
-   - At 0.8 s, item38 run 3 (1.08) and the checks (about 0.99-1.02) disagree. Decide by hand
-     which goes in the table. Expect the 3σ flag from decision 7 when the regular runs are
-     added after item38 run 3.
+1. **Stage 0 on what exists** (TODO 79's *Done when*). All at 1.0 m, with WP1's scale of
+   2026-12-01 (0.0244 m/V), analysed with today's `transfer_function`:
+   - Add the runs the 2026-12-01 table was made from (`2026-12-01_check3`, `_check4`). The
+     model at the table's periods must be within its ± of the table (lines 69–70). 2.0 s was set
+     from one regular run (1.295 ± 0.017); expect the widest ± there and at 0.6 s.
+   - Then the checks: `2026-12-03_check5`, the 12-04 plays, `2026-12-07_check5`. Each must be
+     added without a 3σ flag (measured / table 0.98–1.00 on all of them), with WP1 and the
+     HC-SR04 as separate rows (decision 10).
+   - Then 12-03's WP1 run once more with its 12-03 calibration (WP1 read 0.966 that day): with
+     the 3 % floor it is added; with 1 % it should be flagged. That checks decision 6's split.
 
-   Item38 run 3 must carry the new geometry's hash, because it was analysed with it. Analyse it
-   once more with the old geometry and check that those rows are ignored.
+   Geometry: analyse one 12-01 run with the geometry before 2026-11-13 (lead 0.00053,
+   attachment 1.30 m) and check that its rows are ignored. Runs before 12-01 (item38 run 3,
+   11-13, 11-17, 11-18) stay out: WP1 read 6.2 % low then. They could come in only rescaled
+   with `--probe-scale 1.066` (TODO *43's leftover*).
 2. **Repeatability.** With the sessions from check 1, add the runs one at a time. Each table
    value's ± should shrink about as 1/√runs until it reaches the 1 % floor, and not below.
 3. **Stage 1 against catman.** Record the probe topic and WP1 side by side. Pass if
@@ -288,8 +314,10 @@ print the same table.
 
 ## Open
 
-- The HC-SR04 passed its check against WP1 at 1.0–1.8 s (2026-12-01); below 1.0 s and above
-  1/40 it reads low (wave_probe_sketch.md, item 5): use WP1 there, or its fallback.
+- The HC-SR04 passed its check against WP1 at 1.0–1.8 s (2026-12-01; probe / table 0.998 on
+  2026-12-07). Below 1.0 s it disagrees with WP1 (decision 10).
+- WP1's curve: once WP1 is calibrated at the height it measures (from 12-07), its floor can
+  drop to 1 %. Decide after two sessions with that procedure.
 - `beach_distance_m`: from the drawings, or from the 21 s arrival at 1.5 s.
 - Knot spacing and λ: start at 0.1 Hz and 0.97, and revisit after stage 0 on real data.
 - Whether the yaml table should later be generated from the model, as the model's values at the
@@ -303,9 +331,9 @@ print the same table.
   inputs, gives the complex G and the nonlinear terms (2ω) in one model. Worth it only if the
   frequency-domain model leaves systematic residuals.
 - **Amplitude dependence.** Add steepness H/L as a second variable, g(f, H/L), once there are
-  runs across steepness at the same period. No session has planned these yet. TODO 43's
-  2026-11-18 check runs everything at 1/60. A series at one period (for example 1.5 s at 1/60,
-  1/40 and 1/28) would be the first such data.
+  runs across steepness at the same period. The first such data: 2026-12-01, 1.5 s at 1/60 and
+  1/28, +0.5 % (COMMISSIONING.md line 831), small against the 1–3 % floors. Not needed until a
+  series shows more.
 - **Incident and reflected waves** separated with 2–3 probes (Goda–Suzuki or Mansard–Funke).
   This lifts the reflection window and gives longer, cleaner rows.
 - **The drive's absolute delay,** which the record can't give: `transfer_function --bag <bag>`
@@ -314,3 +342,23 @@ print the same table.
   played trigger recorded in catman ([trigger_output_sketch.md](trigger_output_sketch.md)).
 - **Using the model to correct goals,** with a bounded factor between goals. The first version
   of this sketch had it. Only after the model has been trusted for a while.
+
+## Checked 2026-12-13
+
+Against `master` at `73e1744`. What changed since the sketch was written (2026-11-18), and what
+it changed here:
+
+- **The gain table is the one of 2026-12-01**, made after WP1 was found to read 6.2 % low. All
+  the data the old *Check* 1 used is from before that: it is replaced by the 12-01 to 12-07
+  sessions, and the older runs stay out.
+- **WP1 is curved** (12-04) and its calibration moved by up to 3.7 % between days, so the
+  per-run floor (decision 6) is 3 % for those runs, not 1 %.
+- **The HC-SR04 exists** (77) and reads high below 1.0 s: rows carry their probe (decision 10).
+- **The run's date** is not in the record or the `.txt`; change 1 adds it.
+- **`transfer_function`** (68–70: file time, catman `.bin`, the timeline walk): `gain_cols`,
+  `frf`'s `eps` and the `gain_raw` / `gain` / `gain_err` columns are as the sketch assumed, at
+  new line numbers. Change 1's code block matches lines 727–731 and needs no other change.
+  `offset_from_envelopes` is now `anchor_from_envelopes`.
+- **Stage 1's references** moved (`controller_node.cpp` 1242, 1357; `play_dat.py` 423); the
+  probe's topic and service names are as sketched, under `/wavemakers/<wavemaker>/`.
+- **Not checked:** the data itself. `~/wave_sessions` is on the work laptop.

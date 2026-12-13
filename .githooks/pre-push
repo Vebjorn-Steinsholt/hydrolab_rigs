@@ -1,11 +1,49 @@
 #!/usr/bin/env bash
-# Runs the Python tests before every push (TODO 58). Skip once with: git push --no-verify
+# Runs the tests before every push (TODO 58, 75). Skip once with: git push --no-verify
 # Enable once per clone with: git config core.hooksPath .githooks
 set -e
 cd "$(git rev-parse --show-toplevel)"
+
+# Which files the push changes. git gives one line per ref on stdin:
+# <local ref> <local sha> <remote ref> <remote sha>. A new branch (remote sha all zeros) is
+# compared with where it left origin/master; a deleted ref (local sha all zeros) changes nothing.
+zero=0000000000000000000000000000000000000000
+changed=
+while read -r _ local_sha _ remote_sha; do
+  [[ $local_sha == "$zero" ]] && continue
+  if [[ $remote_sha == "$zero" ]]; then
+    base=$(git merge-base "$local_sha" origin/master 2>/dev/null) || base=
+  else
+    base=$remote_sha
+  fi
+  # No base, or one this clone doesn't have (the remote moved on): build to be safe.
+  changed+=$(git diff --name-only "$base" "$local_sha" 2>/dev/null || echo CMakeLists.txt)$'\n'
+done
+
 # Always source the workspace: rig_interfaces and wave_probe_interfaces come from it. A check
 # like "python3 -c 'import rig_interfaces'" passes without it, because from the repo root the
 # source folder rig_interfaces/ imports as an empty namespace package.
 source "$HOME/ros_ws/install/setup.bash"
+
+# The C++ (75): build and run the gtests when the push touches C++, a CMakeLists.txt, the
+# package.xml of a built package, or the interfaces the controller compiles against. Excluded
+# from ctest: python_tests (run below), and ament's flake8 and pep257, which fail on today's
+# Python (TODO 65 replaces them with ruff). The C++ linters (uncrustify, lint_cmake, xmllint)
+# stay in.
+cpp_pattern='\.(c|cc|cpp|cxx|h|hpp)$|(^|/)CMakeLists\.txt$'
+cpp_pattern+='|^(rig_controller|drivers/[^/]+)/package\.xml$|^rig_interfaces/'
+if grep -qE "$cpp_pattern" <<< "$changed"; then
+  echo "pre-push: the push changes C++: building and running the gtests (about 2 min)"
+  packages=(mgate5101_driver linmot_serial_driver rig_controller)
+  (
+    cd "$HOME/ros_ws"
+    colcon build --packages-up-to rig_controller --event-handlers console_cohesion+
+    colcon test --packages-select "${packages[@]}" --return-code-on-test-failure \
+      --event-handlers console_cohesion+ --ctest-args -E '^(python_tests|flake8|pep257)$'
+  ) || { echo "pre-push: the C++ build or a gtest failed; push refused" >&2; exit 1; }
+  # The build may have changed what the Python tests import.
+  source "$HOME/ros_ws/install/setup.bash"
+fi
+
 echo "pre-push: running the Python tests (git push --no-verify skips them)"
 python3 -m pytest -q -p no:cacheprovider rig_controller/test rig_web/test wave_probe/test

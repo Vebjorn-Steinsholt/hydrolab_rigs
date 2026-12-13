@@ -43,17 +43,13 @@ in [Done](#done).
 
 ## P2. What runs is what was tested
 
-- [ ] **75. Gate the C++ too.** (yours, or Claude's if you say; laptop)
-  **Next:** in `.githooks/pre-push`, when the push changes a `.cpp`, `.hpp` or
-  `CMakeLists.txt`: `colcon build` and `colcon test` for `rig_controller`, `mgate5101_driver`
-  and `linmot_serial_driver`, then `colcon test-result`.
-  **Then:** CI on GitHub ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), *58,
-  later: CI*) only once someone else pushes.
-  **Done when:** a push with a deliberately failing gtest is refused.
-- [ ] **80. Decide: does `run.sh` refuse a `-dirty` tree?** (yours)
-  **Next:** decide. The RPi5 ran `4728d8e-dirty` on 2026-12-03; `WATER_DEPTH` and the oscillator
-  centre (54) already keep per-session values out of tracked files.
-  **Done when:** decided; if yes, `test_oscillator_centre.py`'s `run.sh` test covers the refusal.
+- [ ] **80. `run.sh` refuses a `-dirty` tree.** (yours, Claude's tests; laptop, then rig)
+  Decided 2026-12-12: yes.
+  **Next:** [remaining_items_sketch.md](sketches/remaining_items_sketch.md), *80*: the change to
+  `rpi/run.sh`, committed with the tests.
+  **Then:** `git status` clean on both Pis before they pull it; the sketch's rig check.
+  **Done when:** `test_oscillator_centre.py`'s `run.sh` tests cover the refusal, and a Pi refuses
+  a tracked change.
 - [ ] **54. Rig check: the oscillator's centre from `/etc/default/oscillator`.** (yours; rig)
   **Next:** [oscillator_centre_sketch.md](sketches/oscillator_centre_sketch.md), *Check on the
   rig*.
@@ -93,15 +89,18 @@ in [Done](#done).
   **Next:** T9.
   **Done when:** T9 passes in the hook.
 - [ ] **61. Split `controller_node.cpp`.** (yours; laptop) B1 is merged, so it can start.
-  **Next:** lifecycle, goal execution, and soft stop / fault handling into their own files, with
-  no change in behaviour ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), 61).
-  **Done when:** the gtests pass unchanged (75).
+  **Next:** [controller_node_split_sketch.md](sketches/controller_node_split_sketch.md), step 1
+  (`controller_config`), then 2 (`soft_stop_monitor`) and 3 (the service callbacks); no change
+  in behaviour.
+  **Then:** the sketch's rig check of the soft stop, before merging.
+  **Done when:** the gtests pass unchanged after each step, and the rig check passes.
 - [ ] **65. Lint the Python.** (yours; laptop) Last: it touches every Python file, so after
   the open branches.
   **Next:** `ruff` with `E,F,W,I,B`, line length 100
   ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), 65); fix the first run in one
   commit.
-  **Then:** add it to the hook.
+  **Then:** add it to the hook, and drop `flake8|pep257` from the hook's `ctest -E` (75 left
+  ament's Python linters out because they fail today).
 - [ ] **60. `test_driver`: its three checks into `test_mapping`, the stub deleted.** (Claude's;
   laptop) [remaining_items_sketch.md](sketches/remaining_items_sketch.md), 60.
 - [ ] **Rig-agnostic configuration.** (yours; laptop, then rig) B1 is merged. What 19 and the
@@ -117,9 +116,9 @@ in [Done](#done).
 
 - [ ] **79 (B4). Gain model, stage 0.** (yours, Claude's tests; laptop) First in this tier: it
   turns every probe run into a check of the table.
-  **Next:** Claude checks [gain_estimation_sketch.md](sketches/gain_estimation_sketch.md)
-  against today's `transfer_function` (written 2026-11-18; 68–70 changed `analyse`).
-  **Then:** *Changes* 1–2 on branch `gain-model`. Stages 1–2 and the sketch's change 3
+  **Next:** *Changes* 1–2 of [gain_estimation_sketch.md](sketches/gain_estimation_sketch.md)
+  on branch `gain-model` (checked against the code 2026-12-13).
+  **Then:** its *Check on the data* 1, on the work laptop. Stages 1–2 and the sketch's change 3
   (`<rig>_goal`, `MoveRig`'s `source`) on top of `master` (B1 is merged).
   **Done when:** the sketch's *Check* 1 reproduces the 2026-12-01 table within its error bars.
 - [ ] **B2. Go to position, steps 1–4.** (yours, Claude's tests; laptop) No rig needs it before
@@ -203,7 +202,6 @@ New tests that would catch the problems of the last two months earlier. Claude's
 
 | # | Test | Catches | Where |
 |---|---|---|---|
-| T1 | The gtests in the pre-push hook (75) | a C++ change that breaks the controller, reaching a Pi | `.githooks/pre-push` (yours) |
 | T2 | **Recorded-data regression:** a trimmed fixture from 2026-12-04 (WP1, `WM_Position` and the probe CSV around the 1.0 s run, a few hundred kB) and its `.dat`; `transfer_function` must give 1.003 and 0.983 within 0.2 % | analysis changes that move the gain (68, 69, 70 all touched `analyse`; B4 and B5 will) | `rig_controller/test/test_transfer_function.py`, `test/data/` |
 | T3 | **Full stack on fakes:** launch the wavemaker's nodes with `FakeMGate`, play a two-run `.dat` with `play_dat`, check both goals `SUCCEEDED` and the record's commit, `file t0`, `sent` | the launch files, lifecycle manager, bridge and `play_dat` together, today only tested one at a time | a launch test in `rig_controller/test/` |
 | T4 | **Limits against the lab's waves:** the largest lab wave with the current gain table and geometry must fit the yaml's limits with 10–20 % margin, and not more | a gain-table edit that pushes the largest wave past the limits, or limits left wide (since C1, 2026-12-08: 0.171 m at 1.3 s needs ±219° / 177 rpm against ±250° / 215 rpm) | `rig_controller/test/test_rig_limits.py` |
@@ -218,6 +216,12 @@ New tests that would catch the problems of the last two months earlier. Claude's
 Newest first; the item's full text is in the commit named, or in `git show 97e32cf:TODO.md` for
 items removed on 2026-12-07.
 
+- **2026-12-12:** 75 (and T1), the C++ in the pre-push hook: a push that changes C++,
+  a `CMakeLists.txt`, a built package's `package.xml` or `rig_interfaces/` builds
+  `rig_controller` and the drivers and runs their gtests and C++ linters; a deliberately failing
+  gtest refused the push, a docs-only push skipped the build. Later: CI
+  ([remaining_items_sketch.md](sketches/remaining_items_sketch.md), *58, later: CI*), once
+  someone else pushes.
 - **2026-12-09:** 77, the probe as a service on the RPi4: `probe@WP` enabled, with
   `/etc/default/probe` (`ROS_DOMAIN_ID`, `WAVEMAKER`; `AIR_TEMP_C` left unset, set per session);
   after a reboot, `surface_elevation` at 20 Hz in `/wavemakers/ladertanken` without logging in.

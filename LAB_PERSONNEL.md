@@ -593,8 +593,11 @@ at several times it. The register layout in the tool matches ladertanken.
 ## Tests
 
 **Before every push** the Python tests of `rig_controller`, `rig_web` and `wave_probe` run by
-themselves (`.githooks/pre-push`, about 1 min; a failure stops the push). Enable the hook once
-per clone:
+themselves (`.githooks/pre-push`, about 1.5 min; a failure stops the push). When the push
+changes C++, a `CMakeLists.txt`, the `package.xml` of `rig_controller` or a driver, or
+`rig_interfaces/`, the hook first builds `rig_controller` and the drivers in `~/ros_ws` and runs
+their gtests and C++ linters (about 2 min more). Ament's `flake8` and `pep257` are left out there:
+they fail on today's Python (TODO 65). Enable the hook once per clone:
 
 ```bash
 cd ~/ros_ws/src/hydrolab_rigs

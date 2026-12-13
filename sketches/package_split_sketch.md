@@ -1,7 +1,7 @@
 # Sketch: split `rig_controller` into more packages (TODO 71)
 
-**Status (2026-12-07):** postponed (2026-12-03); after TODO 61 and the rig-agnostic
-configuration. **Next:** check the imports again (the split follows them as of `481d695`).
+**Status (2026-12-13):** postponed (2026-12-03, confirmed 2026-12-13: all of it in one
+refactor, not the Python half first); after TODO 61 and the rig-agnostic configuration. **Next:** check the imports again (the split follows them as of `481d695`).
 Moved from TODO.md on 2026-12-07.
 
 ## The split
@@ -11,7 +11,7 @@ Moved from TODO.md on 2026-12-07.
 | `rig_actuators` (C++ library, new) | `actuator.hpp`, `drive_scale.hpp`, `indradrive_actuator.*`, `linmot_actuator.*`; tests `test_indradrive_actuator`, `test_linmot_actuator`, `fake_mgate.hpp` | `mgate5101_driver`, `linmot_serial_driver`, `rclcpp_lifecycle` | Pis |
 | `rig_controller` (what stays) | `controller_node`, `bridge_node`, `wave_math.*`, `wave_trajectory.*`, `fake_controller.py`; their tests | `rig_actuators`, `rig_interfaces` | Pis |
 | `rig_motion` (Python, new) | `rig_limits`, `motion_files`, `play_dat`, `generate_waves`, `generate_oscillations`; their tests | numpy, yaml | laptop and Pis |
-| `rig_analysis` (Python, new) | `transfer_function`, `catman_bin`, `probe_calibration`, `wave_probe`'s `probe_bag_to_csv` | `rig_motion`, scipy, `rosbag2_py` | laptop |
+| `rig_analysis` (Python, new) | `transfer_function`, `catman_bin`, `probe_calibration`, `gain_model` (79, written in `rig_controller` first), `wave_probe`'s `probe_bag_to_csv` | `rig_motion`, scipy, `rosbag2_py` | laptop |
 | `soft_stop` (optional) | `soft_stop.py`, `test_soft_stop.py`, `test_launch_soft_stop.py` | gpiozero, `rclpy` | Pis |
 
 ## Order
